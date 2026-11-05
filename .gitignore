@@ -1,0 +1,16 @@
+# dependencies
+node_modules/
+
+# secrets
+.env
+.env.local
+
+# build output
+dist/
+.next/
+
+# logs
+npm-debug.log*
+
+# macOS
+.DS_Store
