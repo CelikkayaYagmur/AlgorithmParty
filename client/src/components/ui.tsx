@@ -1,8 +1,16 @@
 // Small shared UI pieces.
 
-export function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+export function Card({
+  children,
+  className = "",
+  id,
+}: {
+  children: React.ReactNode;
+  className?: string;
+  id?: string;
+}) {
   return (
-    <section className={`rounded-2xl border border-line bg-card p-6 shadow-xl shadow-navy/10 ${className}`}>
+    <section id={id} className={`rounded-2xl border border-line bg-card p-6 shadow-xl shadow-navy/10 ${className}`}>
       {children}
     </section>
   );

@@ -35,6 +35,8 @@ export interface GameServerOptions {
 }
 
 const NOT_SEATED = { ok: false, error: "You are not in a room" } as const;
+/** Socket.IO room for everyone looking at the public room list. */
+const PUBLIC_LIST = "public-rooms";
 const ALREADY_SEATED = { ok: false, error: "You are already in a room" } as const;
 
 export function createGameServer({
@@ -60,8 +62,19 @@ export function createGameServer({
   // One timer per room for the current game phase (countdown, question, reveal).
   const phaseTimers = new Map<string, NodeJS.Timeout>();
 
+  // Re-send the public list to watchers whenever it actually changes.
+  let lastPublicList = "[]";
+  function publishPublicList() {
+    const list = rooms.listPublic();
+    const json = JSON.stringify(list);
+    if (json === lastPublicList) return;
+    lastPublicList = json;
+    io.to(PUBLIC_LIST).emit("rooms:public", list);
+  }
+
   /** Sends the room's current state to everyone in it and re-arms its phase timer. */
   function publish(code: string) {
+    publishPublicList();
     clearTimeout(phaseTimers.get(code));
     phaseTimers.delete(code);
 
@@ -195,6 +208,15 @@ export function createGameServer({
       const res = playerId ? rooms.backToLobby(playerId) : NOT_SEATED;
       if (res.ok) publish(roomCode!);
       ack(cb, res);
+    });
+
+    socket.on("rooms:watch", (cb) => {
+      socket.join(PUBLIC_LIST);
+      if (typeof cb === "function") cb(rooms.listPublic());
+    });
+
+    socket.on("rooms:unwatch", () => {
+      socket.leave(PUBLIC_LIST);
     });
 
     socket.on("room:leave", () => {

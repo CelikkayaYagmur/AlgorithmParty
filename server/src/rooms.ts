@@ -7,10 +7,12 @@ import {
   MODES,
   NICKNAME_MAX_LENGTH,
   SETTINGS_LIMITS,
+  VISIBILITIES,
   isCodeMode,
   type AnswerFeedback,
   type JudgeFeedback,
   type JoinedRoom,
+  type PublicRoom,
   type Player,
   type Result,
   type RoomSettings,
@@ -34,6 +36,7 @@ interface Room {
   // Insertion order = join order; used to pick the next host.
   players: Map<string, RoomPlayer>;
   game: Match | null;
+  createdAt: number;
 }
 
 interface RoomPlayer {
@@ -93,6 +96,7 @@ export class RoomManager {
       hostId: player.id,
       players: new Map([[player.id, player]]),
       game: null,
+      createdAt: this.now(),
     };
     this.rooms.set(room.code, room);
     this.roomOfPlayer.set(player.id, room.code);
@@ -229,6 +233,32 @@ export class RoomManager {
     return ok(this.state(room));
   }
 
+  /**
+   * Public rooms worth joining: in the lobby, not full, and with someone still
+   * connected (not just seats held for players who dropped). Newest first.
+   */
+  listPublic(): PublicRoom[] {
+    return [...this.rooms.values()]
+      .filter(
+        (r) =>
+          r.settings.visibility === "public" &&
+          r.status === "lobby" &&
+          r.players.size < MAX_PLAYERS &&
+          [...r.players.values()].some((p) => p.connected),
+      )
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .map((r) => ({
+        code: r.code,
+        hostNickname: r.players.get(r.hostId)?.nickname ?? "?",
+        playerCount: r.players.size,
+        maxPlayers: MAX_PLAYERS,
+        language: r.settings.language,
+        difficulty: r.settings.difficulty,
+        roundCount: r.settings.roundCount,
+        modes: [...r.settings.modes],
+      }));
+  }
+
   getState(code: string): RoomState | null {
     const room = this.rooms.get(code);
     return room ? this.state(room) : null;
@@ -341,6 +371,10 @@ function mergeSettings(base: RoomSettings, raw: unknown): Result<RoomSettings> {
   const patch = raw as Record<string, unknown>;
   const next: RoomSettings = { ...base, modes: [...base.modes] };
 
+  if ("visibility" in patch) {
+    if (!isOneOf(VISIBILITIES, patch.visibility)) return fail("Invalid visibility");
+    next.visibility = patch.visibility;
+  }
   if ("language" in patch) {
     if (!isOneOf(LANGUAGES, patch.language)) return fail("Invalid language");
     next.language = patch.language;

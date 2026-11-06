@@ -24,7 +24,12 @@ export type CodeMode = (typeof CODE_MODES)[number];
 export const isCodeMode = (mode: Mode): mode is CodeMode =>
   (CODE_MODES as readonly string[]).includes(mode);
 
+export const VISIBILITIES = ["private", "public"] as const;
+/** "public" rooms are listed on the main page for anyone to join. */
+export type Visibility = (typeof VISIBILITIES)[number];
+
 export interface RoomSettings {
+  visibility: Visibility;
   language: Language;
   difficulty: Difficulty;
   roundCount: number;
@@ -38,6 +43,7 @@ export const SETTINGS_LIMITS = {
 } as const;
 
 export const DEFAULT_SETTINGS: RoomSettings = {
+  visibility: "private",
   language: "python",
   difficulty: "beginner",
   roundCount: 5,
@@ -188,6 +194,18 @@ export interface RoomState {
   serverTime: number;
 }
 
+/** A public room as listed on the main page (only rooms that can still be joined). */
+export interface PublicRoom {
+  code: string;
+  hostNickname: string;
+  playerCount: number;
+  maxPlayers: number;
+  language: Language;
+  difficulty: Difficulty;
+  roundCount: number;
+  modes: Mode[];
+}
+
 export type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 
 // Returned to a player when they enter a room. The token is secret to that
@@ -222,6 +240,9 @@ export interface ClientToServerEvents {
   ) => void;
   "room:start": (ack: (res: Result<RoomState>) => void) => void;
   "room:leave": () => void;
+  /** Start receiving the public room list ("rooms:public"); the ack has the current list. */
+  "rooms:watch": (ack: (rooms: PublicRoom[]) => void) => void;
+  "rooms:unwatch": () => void;
   "game:answer": (
     payload: { round: number; answer: unknown },
     ack: (res: Result<AnswerFeedback>) => void,
@@ -236,6 +257,8 @@ export interface ClientToServerEvents {
 
 export interface ServerToClientEvents {
   "room:state": (state: RoomState) => void;
+  /** The public room list changed (sent to sockets that called "rooms:watch"). */
+  "rooms:public": (rooms: PublicRoom[]) => void;
   // The same session was resumed from another tab; this connection is closed.
   "session:replaced": () => void;
   /** Result of this player's code submission. */

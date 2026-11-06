@@ -542,3 +542,42 @@ describe("beginner game modes", () => {
     assert.match(result.answer!, /⭐/);
   });
 });
+
+describe("public rooms", () => {
+  test("only public rooms that can still be joined are listed, newest first", () => {
+    let now = 1_000;
+    const rooms = new RoomManager({ now: () => now, timing: TIMING, roundMsOverride: ROUND_MS });
+    const priv = ok(rooms.createRoom("Private", {})).session;
+    now += 1;
+    const a = ok(rooms.createRoom("Ana", { visibility: "public", language: "cpp" })).session;
+    now += 1;
+    const b = ok(rooms.createRoom("Bo", { visibility: "public", difficulty: "advanced" })).session;
+    void priv;
+
+    assert.deepEqual(rooms.listPublic().map((r) => r.code), [b.code, a.code]);
+    const listed = rooms.listPublic().find((r) => r.code === a.code)!;
+    assert.deepEqual(
+      { host: listed.hostNickname, players: listed.playerCount, language: listed.language },
+      { host: "Ana", players: 1, language: "cpp" },
+    );
+    assert.ok(!JSON.stringify(rooms.listPublic()).includes("token"), "no secrets in the list");
+
+    ok(rooms.joinRoom(a.code, "Cem"));
+    assert.equal(rooms.listPublic().find((r) => r.code === a.code)!.playerCount, 2);
+
+    ok(rooms.startGame(b.playerId));
+    assert.deepEqual(rooms.listPublic().map((r) => r.code), [a.code], "started rooms drop off");
+
+    // Everyone dropped (seats only held for reconnects): not worth joining.
+    rooms.markDisconnected(a.playerId);
+    const guest = [...(rooms.getState(a.code)!.players)].find((p) => p.nickname === "Cem")!;
+    rooms.markDisconnected(guest.id);
+    assert.deepEqual(rooms.listPublic(), [], "abandoned rooms aren't listed");
+    ok(rooms.resume(a.code, a.token));
+    assert.equal(rooms.listPublic().length, 1, "back once someone reconnects");
+
+    ok(rooms.updateSettings(a.playerId, { visibility: "private" }));
+    assert.deepEqual(rooms.listPublic(), [], "made private: gone");
+    err(rooms.updateSettings(a.playerId, { visibility: "secret" }), "visibility");
+  });
+});

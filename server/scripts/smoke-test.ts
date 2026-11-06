@@ -242,6 +242,29 @@ try {
     assert.equal(p2GotResult, false, "results go only to the submitter");
   });
 
+
+  await test("public rooms: watchers see them appear, fill and disappear live", async () => {
+    const watcher = await newClient();
+    const host = await newClient();
+    const initial = await watcher.emitWithAck("rooms:watch");
+    assert.ok(Array.isArray(initial));
+    const next = (pred: (l: { code: string; playerCount: number }[]) => boolean) =>
+      new Promise<{ code: string; playerCount: number }[]>((r) => watcher.on("rooms:public", (l) => pred(l) && r(l)));
+
+    const appears = next((l) => l.some((r) => r.code.length === 5));
+    const { state } = expectOk(await host.emitWithAck("room:create", { nickname: "Pub", settings: { visibility: "public" } }));
+    assert.ok((await appears).some((r) => r.code === state.code));
+
+    const fills = next((l) => l.some((r) => r.code === state.code && r.playerCount === 2));
+    expectOk(await (await newClient()).emitWithAck("room:join", { code: state.code, nickname: "Guest" }));
+    await fills;
+
+    const gone = next((l) => !l.some((r) => r.code === state.code));
+    expectOk(await host.emitWithAck("room:start"));
+    await gone;
+    watcher.emit("rooms:unwatch");
+  });
+
   console.log(`\n${passed} passed`);
 } finally {
   clients.forEach((c) => c.disconnect());

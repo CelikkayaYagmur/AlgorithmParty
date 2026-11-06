@@ -3,15 +3,18 @@
 import {
   DIFFICULTIES,
   LANGUAGES,
+  VISIBILITIES,
   MODES,
   SETTINGS_LIMITS,
   type Difficulty,
   type Language,
   type Mode,
   type RoomSettings,
+  type Visibility,
 } from "@shared/types";
 
 export const LANGUAGE_LABELS: Record<Language, string> = { python: "Python", cpp: "C++" };
+export const VISIBILITY_LABELS: Record<Visibility, string> = { private: "Private", public: "Public" };
 export const DIFFICULTY_LABELS: Record<Difficulty, string> = {
   beginner: "Beginner",
   intermediate: "Intermediate",
@@ -46,6 +49,20 @@ export function SettingsForm({ value, onChange }: Props) {
 
   return (
     <div className="flex flex-col gap-5">
+      <Field label="Who can join">
+        <Segmented<Visibility>
+          options={VISIBILITIES}
+          labels={VISIBILITY_LABELS}
+          value={value.visibility}
+          onChange={onChange && ((visibility) => onChange({ visibility }))}
+        />
+        <span className="text-xs text-muted">
+          {value.visibility === "public"
+            ? "Listed on the main page: anyone can join."
+            : "Only people with the link or room code can join."}
+        </span>
+      </Field>
+
       <Field label="Language">
         <Segmented<Language>
           options={LANGUAGES}

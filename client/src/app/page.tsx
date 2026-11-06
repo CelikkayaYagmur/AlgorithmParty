@@ -2,7 +2,12 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { DEFAULT_SETTINGS, NICKNAME_MAX_LENGTH, type RoomSettings } from "@shared/types";
+import {
+  DEFAULT_SETTINGS,
+  NICKNAME_MAX_LENGTH,
+  type RoomSettings,
+} from "@shared/types";
+import { PublicRooms } from "@/components/PublicRooms";
 import { SettingsForm } from "@/components/SettingsForm";
 import { Button, Card, ErrorText, Logo, TextInput } from "@/components/ui";
 import { useRoom } from "@/lib/room-context";
@@ -28,6 +33,13 @@ export default function Home() {
     router.push(`/room/${res.data.state.code}`);
   }
 
+  // From the public room list: jump to the create form with "Public" selected.
+  function startPublicRoom() {
+    setSettings((s) => ({ ...s, visibility: "public" }));
+    document.getElementById("create-room")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    document.getElementById("create-nickname")?.focus({ preventScroll: true });
+  }
+
   function handleJoin(e: React.FormEvent) {
     e.preventDefault();
     const code = joinCode.trim().toUpperCase();
@@ -42,12 +54,16 @@ export default function Home() {
           Algorithm puzzles, party style.
         </h1>
         <p className="max-w-xl text-muted text-balance">
-          Short rounds, quick “aha!” moments, and a live leaderboard. No coding required to play.
+          Short rounds, quick “aha!” moments, and a live leaderboard. No coding
+          required to play.
         </p>
       </header>
 
+      {/* The first thing players see: rooms they can jump into right now. */}
+      <PublicRooms onCreatePublic={startPublicRoom} />
+
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
-        <Card>
+        <Card className="scroll-mt-6" id="create-room">
           <form onSubmit={handleCreate} className="flex flex-col gap-6">
             <h2 className="text-lg font-semibold">Create a room</h2>
             <label className="flex flex-col gap-2">
@@ -59,6 +75,7 @@ export default function Home() {
                 onChange={(e) => setNickname(e.target.value)}
                 maxLength={NICKNAME_MAX_LENGTH}
                 placeholder="e.g. QuickSortQueen"
+                id="create-nickname"
                 required
               />
             </label>
@@ -73,23 +90,27 @@ export default function Home() {
           </form>
         </Card>
 
-        <Card className="h-fit">
-          <form onSubmit={handleJoin} className="flex flex-col gap-4">
-            <h2 className="text-lg font-semibold">Join a room</h2>
-            <p className="text-sm text-muted">Got a code or a link from a friend?</p>
-            <TextInput
-              value={joinCode}
-              onChange={(e) => setJoinCode(e.target.value)}
-              placeholder="ROOM CODE"
-              maxLength={5}
-              autoCapitalize="characters"
-              className="text-center font-mono text-xl uppercase tracking-[0.3em]"
-            />
-            <Button type="submit" variant="ghost" disabled={!joinCode.trim()}>
-              Join
-            </Button>
-          </form>
-        </Card>
+        <div className="flex h-fit flex-col gap-6">
+          <Card className="lg:sticky lg:top-6">
+            <form onSubmit={handleJoin} className="flex flex-col gap-4">
+              <h2 className="text-lg font-semibold">Join a room</h2>
+              <p className="text-sm text-muted">
+                Got a code or a link from a friend?
+              </p>
+              <TextInput
+                value={joinCode}
+                onChange={(e) => setJoinCode(e.target.value)}
+                placeholder="ROOM CODE"
+                maxLength={5}
+                autoCapitalize="characters"
+                className="text-center font-mono text-xl uppercase tracking-[0.3em]"
+              />
+              <Button type="submit" variant="ghost" disabled={!joinCode.trim()}>
+                Join
+              </Button>
+            </form>
+          </Card>
+        </div>
       </div>
     </main>
   );
