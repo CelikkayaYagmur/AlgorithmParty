@@ -1,17 +1,9 @@
-import { createServer } from "node:http";
-import { Server } from "socket.io";
+import { createGameServer } from "./server.js";
 
-const httpServer = createServer();
-const io = new Server(httpServer, { cors: { origin: "*" } });
+const PORT = Number(process.env.PORT ?? 4000);
+const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN ?? "http://localhost:3000";
 
-io.on("connection", (socket) => {
-  console.log("A player connected:", socket.id);
-
-  socket.on("disconnect", () => {
-    console.log("A player left:", socket.id);
-  });
-});
-
-httpServer.listen(4000, () => {
-  console.log("Server running on http://localhost:4000");
+const { httpServer } = createGameServer(CLIENT_ORIGIN);
+httpServer.listen(PORT, () => {
+  console.log(`Server running on http://localhost:${PORT}`);
 });
