@@ -52,7 +52,7 @@
   --maze-path: #0f4565;
   --maze-trail: rgb(253 240 213 / 0.3);
   /* the bottom maze's trails */
-  --footer-trail: rgb(253 240 213 / 0.35);
+  --footer-trail: rgb(253 240 213 / 0.85);
   --choice-3: #8fb8d8;
   color-scheme: dark;
 }
