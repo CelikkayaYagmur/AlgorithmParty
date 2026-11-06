@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { NICKNAME_MAX_LENGTH, type RoomState } from "@shared/types";
+import { Game } from "@/components/game/Game";
 import { SettingsForm } from "@/components/SettingsForm";
 import { Button, Card, ErrorText, TextInput } from "@/components/ui";
 import { useRoom } from "@/lib/room-context";
@@ -21,7 +22,7 @@ export function RoomView() {
             Connection lost. Reconnecting… your seat is held for a little while.
           </p>
         )}
-        <Lobby room={room} />
+        {room.status === "lobby" ? <Lobby room={room} /> : <Game room={room} />}
       </div>
     );
   }
@@ -119,15 +120,6 @@ function Lobby({ room }: { room: RoomState }) {
   function leave() {
     leaveRoom();
     router.push("/");
-  }
-
-  if (room.status !== "lobby") {
-    return (
-      <Card className="mx-auto w-full max-w-md text-center">
-        <p className="text-2xl font-bold">The game has started!</p>
-        <p className="mt-2 text-muted">Rounds are coming in the next milestone.</p>
-      </Card>
-    );
   }
 
   return (

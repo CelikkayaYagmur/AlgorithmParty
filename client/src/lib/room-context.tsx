@@ -9,7 +9,14 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { JoinedRoom, Result, RoomSettings, RoomState, Session } from "@shared/types";
+import type {
+  AnswerFeedback,
+  JoinedRoom,
+  Result,
+  RoomSettings,
+  RoomState,
+  Session,
+} from "@shared/types";
 import { getSocket } from "./socket";
 import { readSession, subscribeSession, writeSession } from "./session";
 
@@ -29,6 +36,10 @@ interface RoomContextValue {
   joinRoom: (code: string, nickname: string) => Promise<Result<JoinedRoom>>;
   updateSettings: (patch: Partial<RoomSettings>) => Promise<Result<RoomState>>;
   startGame: () => Promise<Result<RoomState>>;
+  submitAnswer: (round: number, answer: unknown) => Promise<Result<AnswerFeedback>>;
+  backToLobby: () => Promise<Result<RoomState>>;
+  /** serverClock - localClock, in ms. Add it to Date.now() to get server time. */
+  clockOffset: number;
   leaveRoom: () => void;
   reconnect: () => void;
 }
@@ -37,7 +48,13 @@ const RoomContext = createContext<RoomContextValue | null>(null);
 
 // Lives in the root layout, so room state survives client-side navigation.
 export function RoomProvider({ children }: { children: React.ReactNode }) {
-  const [room, setRoom] = useState<RoomState | null>(null);
+  const [room, setRoomState] = useState<RoomState | null>(null);
+  const [clockOffset, setClockOffset] = useState(0);
+  // Every state carries the server's clock, so timers follow the server, not the device.
+  const setRoom = useCallback((state: RoomState | null) => {
+    if (state) setClockOffset(state.serverTime - Date.now());
+    setRoomState(state);
+  }, []);
   const [connected, setConnected] = useState(false);
   const [replaced, setReplaced] = useState(false);
   const session = useSyncExternalStore(subscribeSession, readSession, () => null);
@@ -48,7 +65,7 @@ export function RoomProvider({ children }: { children: React.ReactNode }) {
       setRoom(res.data.state);
     }
     return res;
-  }, []);
+  }, [setRoom]);
 
   useEffect(() => {
     const socket = getSocket();
@@ -89,7 +106,7 @@ export function RoomProvider({ children }: { children: React.ReactNode }) {
       socket.off("room:state", setRoom);
       socket.off("session:replaced", onReplaced);
     };
-  }, [enter]);
+  }, [enter, setRoom]);
 
   const value = useMemo<RoomContextValue>(() => {
     const s = () => getSocket().timeout(ACK_TIMEOUT_MS);
@@ -123,13 +140,16 @@ export function RoomProvider({ children }: { children: React.ReactNode }) {
       },
       updateSettings: (patch) => safely(() => s().emitWithAck("room:updateSettings", patch)),
       startGame: () => safely(() => s().emitWithAck("room:start")),
+      submitAnswer: (round, answer) => safely(() => s().emitWithAck("game:answer", { round, answer })),
+      backToLobby: () => safely(() => s().emitWithAck("game:backToLobby")),
+      clockOffset,
       leaveRoom: leaveCurrent,
       reconnect: () => {
         setReplaced(false);
         getSocket().connect();
       },
     };
-  }, [room, session, connected, replaced, enter]);
+  }, [room, session, connected, replaced, clockOffset, enter, setRoom]);
 
   return <RoomContext.Provider value={value}>{children}</RoomContext.Provider>;
 }

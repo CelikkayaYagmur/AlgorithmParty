@@ -45,12 +45,71 @@ export interface Player {
   connected: boolean;
 }
 
+// ---- Game ----
+
+export type GamePhase = "countdown" | "question" | "reveal" | "finished";
+
+/** How the player answers; each mode module on the client renders one of these. */
+export type AnswerInput = { kind: "number" };
+
+/** A question as players see it: never includes the answer. */
+export interface PublicQuestion {
+  id: string;
+  mode: Mode;
+  title: string;
+  prompt: string;
+  code?: string;
+  input: AnswerInput;
+}
+
+export interface RoundResult {
+  playerId: string;
+  /** Display form of what they answered, null if they didn't answer. */
+  answer: string | null;
+  correct: boolean;
+  points: number;
+  /** Time from question start to submission. */
+  timeMs: number | null;
+}
+
+export interface RoundReveal {
+  correctAnswer: string;
+  explanation: string;
+  results: RoundResult[];
+}
+
+export interface GameState {
+  phase: GamePhase;
+  /** 1-based; 0 during the opening countdown. */
+  round: number;
+  roundCount: number;
+  /** Server clock (epoch ms) when the current phase ends; null when finished. */
+  phaseEndsAt: number | null;
+  /** Full length of the current phase, for progress bars. */
+  phaseDurationMs: number | null;
+  question: PublicQuestion | null;
+  /** Players who have answered the current question (answers stay hidden). */
+  answered: string[];
+  /** Total score per player id. */
+  scores: Record<string, number>;
+  /** Set during "reveal", and kept for the last round when "finished". */
+  reveal: RoundReveal | null;
+}
+
+export interface AnswerFeedback {
+  correct: boolean;
+  points: number;
+}
+
 // What every client in the room receives on each change.
 export interface RoomState {
   code: string;
   status: RoomStatus;
   settings: RoomSettings;
   players: Player[];
+  game: GameState | null;
+  /** Server clock when this state was sent, so clients can correct for clock skew. */
+  serverTime: number;
 }
 
 export type Result<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -87,6 +146,12 @@ export interface ClientToServerEvents {
   ) => void;
   "room:start": (ack: (res: Result<RoomState>) => void) => void;
   "room:leave": () => void;
+  "game:answer": (
+    payload: { round: number; answer: unknown },
+    ack: (res: Result<AnswerFeedback>) => void,
+  ) => void;
+  /** Host only, after the match is finished. */
+  "game:backToLobby": (ack: (res: Result<RoomState>) => void) => void;
 }
 
 export interface ServerToClientEvents {

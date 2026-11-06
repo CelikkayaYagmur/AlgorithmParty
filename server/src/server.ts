@@ -1,11 +1,11 @@
 import { createServer } from "node:http";
 import { Server, type Socket } from "socket.io";
+import type { Timing } from "./game.js";
 import { RoomManager } from "./rooms.js";
 import type {
   ClientToServerEvents,
   JoinedRoom,
   Result,
-  RoomState,
   ServerToClientEvents,
 } from "../../shared/types.js";
 
@@ -22,29 +22,62 @@ export interface GameServerOptions {
   clientOrigin: string;
   /** How long a disconnected player's seat is held before they are removed. */
   reconnectGraceMs?: number;
+  timing?: Timing;
+  /** Overrides every room's round time (tests only). */
+  roundMsOverride?: number;
 }
 
-export function createGameServer({ clientOrigin, reconnectGraceMs = 30_000 }: GameServerOptions) {
+const NOT_SEATED = { ok: false, error: "You are not in a room" } as const;
+const ALREADY_SEATED = { ok: false, error: "You are already in a room" } as const;
+
+export function createGameServer({
+  clientOrigin,
+  reconnectGraceMs = 30_000,
+  timing,
+  roundMsOverride,
+}: GameServerOptions) {
   const httpServer = createServer();
   const io: GameServer = new Server(httpServer, { cors: { origin: clientOrigin } });
-  const rooms = new RoomManager();
+  const rooms = new RoomManager({
+    ...(timing && { timing }),
+    ...(roundMsOverride !== undefined && { roundMsOverride }),
+  });
 
   // The live connection for each seated player, and pending removals for offline ones.
   const socketOf = new Map<string, GameSocket>();
   const graceTimers = new Map<string, NodeJS.Timeout>();
+  // One timer per room for the current game phase (countdown, question, reveal).
+  const phaseTimers = new Map<string, NodeJS.Timeout>();
 
-  const broadcast = (code: string, state: RoomState) => io.to(code).emit("room:state", state);
+  /** Sends the room's current state to everyone in it and re-arms its phase timer. */
+  function publish(code: string) {
+    clearTimeout(phaseTimers.get(code));
+    phaseTimers.delete(code);
+
+    const state = rooms.getState(code);
+    if (!state) return; // room is gone
+    io.to(code).emit("room:state", state);
+
+    const deadline = rooms.getDeadline(code);
+    if (deadline !== null) {
+      const timer = setTimeout(() => {
+        phaseTimers.delete(code);
+        if (rooms.tick(code)) publish(code);
+      }, Math.max(deadline - Date.now(), 0));
+      phaseTimers.set(code, timer);
+    }
+  }
 
   function ack<T>(cb: unknown, res: Result<T>) {
     if (typeof cb === "function") cb(res);
   }
 
-  function seat(socket: GameSocket, { state, session }: JoinedRoom) {
+  function seat(socket: GameSocket, { session }: JoinedRoom) {
     socket.data.playerId = session.playerId;
     socket.data.roomCode = session.code;
     socketOf.set(session.playerId, socket);
     socket.join(session.code);
-    broadcast(session.code, state);
+    publish(session.code);
   }
 
   function unseat(socket: GameSocket) {
@@ -59,27 +92,30 @@ export function createGameServer({ clientOrigin, reconnectGraceMs = 30_000 }: Ga
     clearTimeout(graceTimers.get(playerId));
     graceTimers.delete(playerId);
     const left = rooms.leave(playerId);
-    if (left?.state) broadcast(left.code, left.state);
+    if (left) publish(left.code);
   }
 
   io.on("connection", (socket: GameSocket) => {
-    const alreadySeated = () =>
-      socket.data.playerId ? ({ ok: false, error: "You are already in a room" } as const) : null;
-
     socket.on("room:create", (payload, cb) => {
-      const res = alreadySeated() ?? rooms.createRoom(payload?.nickname, payload?.settings);
+      const res = socket.data.playerId
+        ? ALREADY_SEATED
+        : rooms.createRoom(payload?.nickname, payload?.settings);
       if (res.ok) seat(socket, res.data);
       ack(cb, res);
     });
 
     socket.on("room:join", (payload, cb) => {
-      const res = alreadySeated() ?? rooms.joinRoom(payload?.code, payload?.nickname);
+      const res = socket.data.playerId
+        ? ALREADY_SEATED
+        : rooms.joinRoom(payload?.code, payload?.nickname);
       if (res.ok) seat(socket, res.data);
       ack(cb, res);
     });
 
     socket.on("room:resume", (payload, cb) => {
-      const res = alreadySeated() ?? rooms.resume(payload?.code, payload?.token);
+      const res = socket.data.playerId
+        ? ALREADY_SEATED
+        : rooms.resume(payload?.code, payload?.token);
       if (res.ok) {
         const { playerId } = res.data.session;
         clearTimeout(graceTimers.get(playerId));
@@ -99,20 +135,31 @@ export function createGameServer({ clientOrigin, reconnectGraceMs = 30_000 }: Ga
     });
 
     socket.on("room:updateSettings", (patch, cb) => {
-      const { playerId } = socket.data;
-      const res = playerId
-        ? rooms.updateSettings(playerId, patch)
-        : ({ ok: false, error: "You are not in a room" } as const);
-      if (res.ok) broadcast(res.data.code, res.data);
+      const { playerId, roomCode } = socket.data;
+      const res = playerId ? rooms.updateSettings(playerId, patch) : NOT_SEATED;
+      if (res.ok) publish(roomCode!);
       ack(cb, res);
     });
 
     socket.on("room:start", (cb) => {
-      const { playerId } = socket.data;
-      const res = playerId
-        ? rooms.startGame(playerId)
-        : ({ ok: false, error: "You are not in a room" } as const);
-      if (res.ok) broadcast(res.data.code, res.data);
+      const { playerId, roomCode } = socket.data;
+      const res = playerId ? rooms.startGame(playerId) : NOT_SEATED;
+      if (res.ok) publish(roomCode!);
+      ack(cb, res);
+    });
+
+    socket.on("game:answer", (payload, cb) => {
+      const { playerId, roomCode } = socket.data;
+      const res = playerId ? rooms.submitAnswer(playerId, payload?.round, payload?.answer) : NOT_SEATED;
+      // Answer the submitter first, then update everyone's scoreboard.
+      ack(cb, res);
+      if (res.ok) publish(roomCode!);
+    });
+
+    socket.on("game:backToLobby", (cb) => {
+      const { playerId, roomCode } = socket.data;
+      const res = playerId ? rooms.backToLobby(playerId) : NOT_SEATED;
+      if (res.ok) publish(roomCode!);
       ack(cb, res);
     });
 
@@ -124,13 +171,12 @@ export function createGameServer({ clientOrigin, reconnectGraceMs = 30_000 }: Ga
     });
 
     socket.on("disconnect", () => {
-      const { playerId } = socket.data;
+      const { playerId, roomCode } = socket.data;
       // Not seated, or this connection was already replaced by a newer one.
       if (!playerId || socketOf.get(playerId) !== socket) return;
       unseat(socket);
 
-      const state = rooms.markDisconnected(playerId);
-      if (state) broadcast(state.code, state);
+      if (rooms.markDisconnected(playerId)) publish(roomCode!);
       graceTimers.set(
         playerId,
         setTimeout(() => {
@@ -141,7 +187,10 @@ export function createGameServer({ clientOrigin, reconnectGraceMs = 30_000 }: Ga
     });
   });
 
-  httpServer.on("close", () => graceTimers.forEach(clearTimeout));
+  httpServer.on("close", () => {
+    graceTimers.forEach(clearTimeout);
+    phaseTimers.forEach(clearTimeout);
+  });
 
   return { httpServer, io };
 }

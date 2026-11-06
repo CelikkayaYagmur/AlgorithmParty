@@ -17,7 +17,12 @@ import type {
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
 
 const GRACE_MS = 300;
-const { httpServer, io } = createGameServer({ clientOrigin: "*", reconnectGraceMs: GRACE_MS });
+const { httpServer, io } = createGameServer({
+  clientOrigin: "*",
+  reconnectGraceMs: GRACE_MS,
+  timing: { countdownMs: 100, revealMs: 100 },
+  roundMsOverride: 400,
+});
 await new Promise<void>((r) => httpServer.listen(0, r));
 const url = `http://localhost:${(httpServer.address() as AddressInfo).port}`;
 
@@ -153,7 +158,7 @@ try {
     bob.disconnect();
     const bobAgain = await newClient();
     const resumed = expectOk(await bobAgain.emitWithAck("room:resume", { code, token: bobSession.token }));
-    assert.equal(resumed.state.status, "playing");
+    assert.notEqual(resumed.state.status, "lobby");
   });
 
   await test("explicit leave removes the player immediately", async () => {
@@ -165,6 +170,43 @@ try {
     const again = await newClient();
     const res = expectOk(await again.emitWithAck("room:resume", { code: state.code, token: s2.token }));
     assert.deepEqual(summary(res.state), [["Two", true, true]]);
+  });
+
+
+  await test("a full match over sockets: live scoreboard, timed rounds, back to lobby", async () => {
+    const p1 = await newClient();
+    const p2 = await newClient();
+    const { state: s0 } = expectOk(
+      await p1.emitWithAck("room:create", { nickname: "P1", settings: { roundCount: 3, modes: ["numeric_puzzle"] } }),
+    );
+    expectOk(await p2.emitWithAck("room:join", { code: s0.code, nickname: "P2" }));
+    const phase = (c: Client, p: string, round?: number) =>
+      new Promise<RoomState>((r) =>
+        c.on("room:state", (s) => s.game?.phase === p && (round === undefined || s.game.round === round) && r(s)),
+      );
+
+    const q1 = phase(p2, "question", 1);
+    expectOk(await p1.emitWithAck("room:start"));
+    const question = (await q1).game!;
+    assert.ok(question.phaseEndsAt! > Date.now(), "deadline is in the future");
+
+    // P1 answers; P2 sees the scoreboard move without seeing the answer.
+    const p2Sees = new Promise<RoomState>((r) => p2.on("room:state", (s) => s.game!.answered.length === 1 && r(s)));
+    const fb = expectOk(await p1.emitWithAck("game:answer", { round: 1, answer: "123456789" }));
+    assert.deepEqual(fb, { correct: false, points: 0 });
+    assert.ok(!JSON.stringify(await p2Sees).includes("123456789"), "answers stay hidden until reveal");
+
+    // Nobody else answers: the round times out on its own, then the next starts.
+    const reveal = (await phase(p2, "reveal", 1)).game!;
+    assert.equal(reveal.reveal!.results.find((r) => r.answer !== null)!.answer, "123456789");
+    await phase(p2, "question", 2);
+    const finished = await phase(p2, "finished");
+    assert.equal(finished.status, "finished");
+
+    expectError(await p2.emitWithAck("game:backToLobby"), "only the host");
+    const lobby = expectOk(await p1.emitWithAck("game:backToLobby"));
+    assert.equal(lobby.status, "lobby");
+    assert.equal(lobby.game, null);
   });
 
   console.log(`\n${passed} passed`);

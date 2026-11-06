@@ -30,6 +30,6 @@ Open http://localhost:3000, create a room, and open the invite link in another b
 ## Checks
 
 ```bash
-cd server && npm run typecheck && npm run smoke
+cd server && npm run typecheck && npm test   # game-loop unit tests + socket smoke test
 cd client && npx tsc --noEmit && npm run lint && npm run build
 ```

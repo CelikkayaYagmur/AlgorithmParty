@@ -7,6 +7,7 @@ import {
   MODES,
   NICKNAME_MAX_LENGTH,
   SETTINGS_LIMITS,
+  type AnswerFeedback,
   type JoinedRoom,
   type Player,
   type Result,
@@ -14,6 +15,8 @@ import {
   type RoomState,
   type RoomStatus,
 } from "../../shared/types.js";
+import { DEFAULT_TIMING, Match, type Timing } from "./game.js";
+import { pickQuestions } from "./questions/index.js";
 
 // In-memory room store. Pure logic, no sockets, so it is easy to test.
 // Later this state moves to Redis (see design doc).
@@ -25,6 +28,7 @@ interface Room {
   hostId: string;
   // Insertion order = join order; used to pick the next host.
   players: Map<string, RoomPlayer>;
+  game: Match | null;
 }
 
 interface RoomPlayer {
@@ -41,9 +45,25 @@ const CODE_LENGTH = 5;
 const ok = <T>(data: T): Result<T> => ({ ok: true, data });
 const fail = <T>(error: string): Result<T> => ({ ok: false, error });
 
+export interface RoomManagerOptions {
+  now?: () => number;
+  timing?: Timing;
+  /** Overrides the room's round time (tests only). */
+  roundMsOverride?: number;
+}
+
 export class RoomManager {
   private rooms = new Map<string, Room>();
   private roomOfPlayer = new Map<string, string>();
+  private readonly now: () => number;
+  private readonly timing: Timing;
+  private readonly roundMsOverride: number | undefined;
+
+  constructor(opts: RoomManagerOptions = {}) {
+    this.now = opts.now ?? Date.now;
+    this.timing = opts.timing ?? DEFAULT_TIMING;
+    this.roundMsOverride = opts.roundMsOverride;
+  }
 
   createRoom(nickname: unknown, settings: unknown = {}): Result<JoinedRoom> {
     const name = validateNickname(nickname);
@@ -59,10 +79,11 @@ export class RoomManager {
       settings: merged.data,
       hostId: player.id,
       players: new Map([[player.id, player]]),
+      game: null,
     };
     this.rooms.set(room.code, room);
     this.roomOfPlayer.set(player.id, room.code);
-    return ok(joined(room, player));
+    return ok({ state: this.state(room), session: session(room, player) });
   }
 
   joinRoom(code: unknown, nickname: unknown): Result<JoinedRoom> {
@@ -81,7 +102,7 @@ export class RoomManager {
     const player = newPlayer(name.data);
     room.players.set(player.id, player);
     this.roomOfPlayer.set(player.id, room.code);
-    return ok(joined(room, player));
+    return ok({ state: this.state(room), session: session(room, player) });
   }
 
   /** Takes a seat back with the session token. Works in any room status. */
@@ -92,7 +113,7 @@ export class RoomManager {
     if (!player) return fail("Session expired");
 
     player.connected = true;
-    return ok(joined(room, player));
+    return ok({ state: this.state(room), session: session(room, player) });
   }
 
   /** Keeps the seat but marks the player offline. Returns the new state to broadcast. */
@@ -101,7 +122,8 @@ export class RoomManager {
     const player = room?.players.get(playerId);
     if (!room || !player) return null;
     player.connected = false;
-    return toState(room);
+    this.endRoundIfEveryoneAnswered(room);
+    return this.state(room);
   }
 
   isConnected(playerId: string): boolean {
@@ -117,7 +139,7 @@ export class RoomManager {
     const merged = mergeSettings(room.settings, patch);
     if (!merged.ok) return merged;
     room.settings = merged.data;
-    return ok(toState(room));
+    return ok(this.state(room));
   }
 
   startGame(playerId: string): Result<RoomState> {
@@ -126,8 +148,54 @@ export class RoomManager {
     if (room.hostId !== playerId) return fail("Only the host can start the game");
     if (room.status !== "lobby") return fail("Game already started");
 
+    const { language, difficulty, modes, roundCount, roundTimeSec } = room.settings;
+    const questions = pickQuestions({ language, difficulty, modes, count: roundCount });
+    if (questions.length === 0) {
+      return fail("No questions for these settings yet. Try another difficulty or mode.");
+    }
+    const roundMs = this.roundMsOverride ?? roundTimeSec * 1000;
+    room.game = new Match(questions, roundMs, this.timing, this.now());
     room.status = "playing";
-    return ok(toState(room));
+    return ok(this.state(room));
+  }
+
+  submitAnswer(playerId: string, round: unknown, answer: unknown): Result<AnswerFeedback> {
+    const room = this.getRoomOf(playerId);
+    if (!room?.game) return fail("No game in progress");
+    const res = room.game.submit(playerId, round, answer, this.now());
+    if (res.ok) this.endRoundIfEveryoneAnswered(room);
+    return res;
+  }
+
+  /** Called when a phase deadline passes. Returns true if the room changed. */
+  tick(code: string): boolean {
+    const room = this.rooms.get(code);
+    const deadline = room?.game?.deadline;
+    // Ignore stale timers: the phase may have already ended early.
+    if (!room?.game || deadline == null || this.now() < deadline) return false;
+    this.advance(room);
+    return true;
+  }
+
+  /** Host only: after a finished match, go back to the lobby for another one. */
+  backToLobby(playerId: string): Result<RoomState> {
+    const room = this.getRoomOf(playerId);
+    if (!room) return fail("You are not in a room");
+    if (room.hostId !== playerId) return fail("Only the host can do that");
+    if (room.status !== "finished") return fail("The match isn't over yet");
+    room.status = "lobby";
+    room.game = null;
+    return ok(this.state(room));
+  }
+
+  getState(code: string): RoomState | null {
+    const room = this.rooms.get(code);
+    return room ? this.state(room) : null;
+  }
+
+  /** When the room's current phase ends (server clock), if a timer is needed. */
+  getDeadline(code: string): number | null {
+    return this.rooms.get(code)?.game?.deadline ?? null;
   }
 
   /** Removes the player. Returns the room's new state, or null if the room is now gone. */
@@ -147,7 +215,36 @@ export class RoomManager {
       const players = [...room.players.values()];
       room.hostId = (players.find((p) => p.connected) ?? players[0]!).id;
     }
-    return { code: room.code, state: toState(room) };
+    this.endRoundIfEveryoneAnswered(room);
+    return { code: room.code, state: this.state(room) };
+  }
+
+  private advance(room: Room) {
+    room.game!.advance(this.now(), [...room.players.keys()]);
+    if (room.game!.isFinished) room.status = "finished";
+  }
+
+  private endRoundIfEveryoneAnswered(room: Room) {
+    const connected = [...room.players.values()].filter((p) => p.connected).map((p) => p.id);
+    if (room.game?.everyoneAnswered(connected)) this.advance(room);
+  }
+
+  // Never includes tokens: this goes to every player in the room.
+  private state(room: Room): RoomState {
+    const players: Player[] = [...room.players.values()].map((p) => ({
+      id: p.id,
+      nickname: p.nickname,
+      isHost: p.id === room.hostId,
+      connected: p.connected,
+    }));
+    return {
+      code: room.code,
+      status: room.status,
+      settings: { ...room.settings },
+      players,
+      game: room.game?.toState([...room.players.keys()]) ?? null,
+      serverTime: this.now(),
+    };
   }
 
   private findRoom(code: unknown): Room | undefined {
@@ -180,19 +277,8 @@ function tokensMatch(a: string, b: string): boolean {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-function joined(room: Room, player: RoomPlayer): JoinedRoom {
-  return { state: toState(room), session: { code: room.code, playerId: player.id, token: player.token } };
-}
-
-// Never includes tokens: this goes to every player in the room.
-function toState(room: Room): RoomState {
-  const players: Player[] = [...room.players.values()].map((p) => ({
-    id: p.id,
-    nickname: p.nickname,
-    isHost: p.id === room.hostId,
-    connected: p.connected,
-  }));
-  return { code: room.code, status: room.status, settings: { ...room.settings }, players };
+function session(room: Room, player: RoomPlayer) {
+  return { code: room.code, playerId: player.id, token: player.token };
 }
 
 function validateNickname(raw: unknown): Result<string> {
