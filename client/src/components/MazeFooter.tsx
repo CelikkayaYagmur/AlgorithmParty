@@ -311,10 +311,14 @@ export function MazeFooter() {
                   <div key={k} className="aspect-square bg-background-deep p-0.5">
                     <div
                       className={`grid size-full place-items-center rounded-sm text-xs transition-colors duration-200 ${
-                        wall ? "bg-steel" : bumpAt.has(k) ? "animate-pulse bg-[#d9a521]/70" : trail === undefined ? "bg-maze-path" : ""
+                        wall ? "bg-steel" : bumpAt.has(k) ? "animate-pulse bg-[#d9a521]/70" : "bg-maze-path"
                       }`}
-                      // The trail is tinted in its robot's colour.
-                      style={trail !== undefined && !wall && !bumpAt.has(k) ? { backgroundColor: `var(--footer-trail, ${COLORS[trail % COLORS.length]}55)` } : undefined}
+                      // The trail tints the road in its robot's colour.
+                      style={
+                        trail !== undefined && !wall && !bumpAt.has(k)
+                          ? { backgroundImage: `linear-gradient(${COLORS[trail % COLORS.length]}66, ${COLORS[trail % COLORS.length]}66)` }
+                          : undefined
+                      }
                     >
                       {robot !== undefined ? (
                         <span
