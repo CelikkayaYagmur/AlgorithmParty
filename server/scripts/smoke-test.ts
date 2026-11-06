@@ -10,7 +10,7 @@ import type {
   Result,
   RoomState,
   ServerToClientEvents,
-} from "../src/types.js";
+} from "../../shared/types.js";
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
 

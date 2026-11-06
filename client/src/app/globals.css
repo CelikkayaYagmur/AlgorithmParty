@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+/* Party games are played on a dark screen; one theme keeps it simple for the MVP. */
+:root {
+  --background: #0f0d1a;
+  --card: #1a1729;
+  --surface: #221e35;
+  --line: #2f2a47;
+  --foreground: #f1eefb;
+  --muted: #a39dbd;
+  --accent: #8b5cf6;
+  --accent-fg: #ffffff;
+  --success: #34d399;
+  --danger: #f87171;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-card: var(--card);
+  --color-surface: var(--surface);
+  --color-line: var(--line);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-success: var(--success);
+  --color-danger: var(--danger);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgb(139 92 246 / 0.18), transparent),
+    var(--background);
+  color: var(--foreground);
+}

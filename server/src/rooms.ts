@@ -11,7 +11,7 @@ import {
   type RoomSettings,
   type RoomState,
   type RoomStatus,
-} from "./types.js";
+} from "../../shared/types.js";
 
 // In-memory room store. Pure logic, no sockets, so it is easy to test.
 // Later this state moves to Redis (see design doc).

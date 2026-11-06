@@ -1,5 +1,5 @@
-// Types shared between server and client.
-// Kept dependency-free so they can later move to a shared package.
+// Types shared between server and client (imported by both).
+// Dependency-free on purpose.
 
 export const LANGUAGES = ["python", "cpp"] as const;
 export type Language = (typeof LANGUAGES)[number];

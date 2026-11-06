@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { Server, type Socket } from "socket.io";
 import { RoomManager } from "./rooms.js";
-import type { ClientToServerEvents, Result, RoomState, ServerToClientEvents } from "./types.js";
+import type { ClientToServerEvents, Result, RoomState, ServerToClientEvents } from "../../shared/types.js";
 
 type GameSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
 
