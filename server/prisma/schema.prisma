@@ -1,6 +1,6 @@
 // Persistent data (design doc: "Veritabanı şeması"). Live room state stays in
-// memory (later Redis); only questions live here so far. Match results
-// (matches, rounds, submissions, votes) come next.
+// memory; only questions live here so far. Match results (matches, rounds,
+// submissions, votes) come next.
 
 generator client {
   provider = "prisma-client"
@@ -15,6 +15,10 @@ enum Mode {
   output_prediction
   numeric_puzzle
   algorithm_trace
+  classic_race
+  robot_maze
+  swap_sort
+  logic_puzzle
 }
 
 enum Difficulty {
@@ -39,6 +43,7 @@ model Question {
   /// The "aha!" shown after the round.
   explanation String
   variants    QuestionVariant[]
+  testCases   TestCase[]
   createdAt   DateTime          @default(now()) @map("created_at")
   updatedAt   DateTime          @updatedAt @map("updated_at")
 
@@ -54,11 +59,28 @@ model QuestionVariant {
   question   Question  @relation(fields: [questionId], references: [id], onDelete: Cascade)
   /// null = the same for every language (number puzzles, traces).
   language   Language?
+  /// The snippet to read (Output Prediction) or the starter template (code rounds).
   code       String?
+  /// The expected answer; for code rounds, a reference solution.
   answer     String
   /// Multiple-choice options (Output Prediction), including the answer.
   options    String[]
 
   @@unique([questionId, language])
   @@map("question_variants")
+}
+
+/// Code rounds: stdin → expected stdout. The same for every language.
+model TestCase {
+  id         Int      @id @default(autoincrement())
+  questionId String   @map("question_id")
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  /// Order within the question; visible tests are shown first as examples.
+  position   Int
+  input      String
+  expected   String
+  hidden     Boolean
+
+  @@unique([questionId, position])
+  @@map("test_cases")
 }

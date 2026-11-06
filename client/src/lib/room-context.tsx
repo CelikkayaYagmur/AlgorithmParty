@@ -12,6 +12,7 @@ import {
 import type {
   AnswerFeedback,
   JoinedRoom,
+  JudgeFeedback,
   Result,
   RoomSettings,
   RoomState,
@@ -37,6 +38,9 @@ interface RoomContextValue {
   updateSettings: (patch: Partial<RoomSettings>) => Promise<Result<RoomState>>;
   startGame: () => Promise<Result<RoomState>>;
   submitAnswer: (round: number, answer: unknown) => Promise<Result<AnswerFeedback>>;
+  submitCode: (round: number, code: string) => Promise<Result<{ attempt: number }>>;
+  /** This player's latest code-round result (check its `round`). */
+  codeResult: JudgeFeedback | null;
   backToLobby: () => Promise<Result<RoomState>>;
   /** serverClock - localClock, in ms. Add it to Date.now() to get server time. */
   clockOffset: number;
@@ -57,6 +61,7 @@ export function RoomProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const [connected, setConnected] = useState(false);
   const [replaced, setReplaced] = useState(false);
+  const [codeResult, setCodeResult] = useState<JudgeFeedback | null>(null);
   const session = useSyncExternalStore(subscribeSession, readSession, () => null);
 
   const enter = useCallback((res: Result<JoinedRoom>) => {
@@ -99,12 +104,14 @@ export function RoomProvider({ children }: { children: React.ReactNode }) {
     socket.on("disconnect", onDisconnect);
     socket.on("room:state", setRoom);
     socket.on("session:replaced", onReplaced);
+    socket.on("game:codeResult", setCodeResult);
     socket.connect();
     return () => {
       socket.off("connect", onConnect);
       socket.off("disconnect", onDisconnect);
       socket.off("room:state", setRoom);
       socket.off("session:replaced", onReplaced);
+      socket.off("game:codeResult", setCodeResult);
     };
   }, [enter, setRoom]);
 
@@ -141,6 +148,8 @@ export function RoomProvider({ children }: { children: React.ReactNode }) {
       updateSettings: (patch) => safely(() => s().emitWithAck("room:updateSettings", patch)),
       startGame: () => safely(() => s().emitWithAck("room:start")),
       submitAnswer: (round, answer) => safely(() => s().emitWithAck("game:answer", { round, answer })),
+      submitCode: (round, code) => safely(() => s().emitWithAck("game:submitCode", { round, code })),
+      codeResult,
       backToLobby: () => safely(() => s().emitWithAck("game:backToLobby")),
       clockOffset,
       leaveRoom: leaveCurrent,
@@ -149,7 +158,7 @@ export function RoomProvider({ children }: { children: React.ReactNode }) {
         getSocket().connect();
       },
     };
-  }, [room, session, connected, replaced, clockOffset, enter, setRoom]);
+  }, [room, session, connected, replaced, clockOffset, codeResult, enter, setRoom]);
 
   return <RoomContext.Provider value={value}>{children}</RoomContext.Provider>;
 }

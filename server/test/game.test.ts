@@ -2,11 +2,15 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Result, RoomState } from "../../shared/types.js";
 import { pointsFor } from "../src/game.js";
+import type { JudgeOutcome } from "../src/judge/types.js";
 import { QUESTION_BANK } from "../src/questions/bank.js";
 import { getModule, pickQuestions } from "../src/questions/index.js";
 import { algorithmTrace } from "../src/questions/modules/algorithmTrace.js";
 import { numericPuzzle } from "../src/questions/modules/numeric.js";
 import { outputPrediction } from "../src/questions/modules/outputPrediction.js";
+import { logicPuzzle } from "../src/questions/modules/logicPuzzle.js";
+import { MAZE_BONUS, robotMaze } from "../src/questions/modules/robotMaze.js";
+import { SWAP_BONUS, applySwaps, inversions, swapSort } from "../src/questions/modules/swapSort.js";
 import type { QuestionDef, RoundQuestion } from "../src/questions/types.js";
 import { RoomManager, type RoomManagerOptions } from "../src/rooms.js";
 import { DIFFICULTIES, LANGUAGES, MODES } from "../../shared/types.js";
@@ -33,7 +37,7 @@ function seeded(seed = 42) {
 const byId = (id: string) => QUESTION_BANK.find((q) => q.id === id)!;
 const round = (id: string, language: "python" | "cpp" = "python"): RoundQuestion => {
   const def = byId(id);
-  const q = { def, variant: def.variants[language] ?? def.variants.any! };
+  const q = { def, language, variant: def.variants[language] ?? def.variants.any! };
   return getModule(def.mode).prepare?.(q, seeded()) ?? q;
 };
 
@@ -139,6 +143,14 @@ describe("question bank", () => {
           assert.equal(new Set(v.options).size, 4, `${q.id}/${lang} has 4 distinct options`);
           assert.ok(v.options!.includes(v.answer), `${q.id}/${lang} options include the answer`);
         }
+      } else if (q.mode === "classic_race") {
+        for (const lang of LANGUAGES) {
+          const v = q.variants[lang];
+          assert.ok(v?.code && v.answer, `${q.id} has a ${lang} starter and reference solution`);
+        }
+        const tests = q.tests ?? [];
+        assert.ok(tests.some((t) => !t.hidden), `${q.id} has visible examples`);
+        assert.ok(tests.some((t) => t.hidden), `${q.id} has hidden tests`);
       } else {
         assert.ok(q.variants.any, `${q.id} is language-independent`);
       }
@@ -209,13 +221,15 @@ describe("match flow", () => {
 
     // Host answers right after 2s, guest answers wrong.
     clock.advance(2_000);
-    assert.deepEqual(ok(rooms.submitAnswer(host.playerId, 1, answerOf(state()))), { correct: true, points: 900 });
+    assert.deepEqual(ok(rooms.submitAnswer(host.playerId, 1, answerOf(state()))), { locked: true });
     assert.deepEqual(game().answered, [host.playerId]);
-    assert.equal(game().scores[host.playerId], 900, "scoreboard updates on each submission");
+    assert.equal(game().scores[host.playerId], 0, "points stay hidden until the reveal");
+    assert.ok(!JSON.stringify(state()).includes('"correct"'), "nothing says whether the answer was right");
     assert.equal(game().phase, "question", "still waiting for the guest");
 
     ok(rooms.submitAnswer(guest.playerId, 1, "-1"));
     assert.equal(game().phase, "reveal", "round ends early once everyone answered");
+    assert.equal(game().scores[host.playerId], 900, "points show up on the reveal");
     const reveal = game().reveal!;
     assert.equal(reveal.correctAnswer, QUESTION_BANK.find((q) => q.id === game().question!.id)!.variants.any!.answer);
     assert.deepEqual(
@@ -281,6 +295,16 @@ describe("match flow", () => {
     assert.deepEqual(Object.keys(game().scores).length, 2);
   });
 
+  test("players leaving or dropping during the countdown is fine", () => {
+    const { rooms, host, guest, game, clock } = setup();
+    ok(rooms.startGame(host.playerId));
+    rooms.markDisconnected(guest.playerId);
+    rooms.leave(guest.playerId);
+    assert.equal(game().phase, "countdown");
+    clock.advance(TIMING.countdownMs);
+    assert.equal(game().phase, "question");
+  });
+
   test("can't start without questions for the settings", () => {
     const onlyAdvanced: QuestionDef[] = QUESTION_BANK.filter((q) => q.difficulty === "advanced");
     const { rooms, host, state } = setup({ difficulty: "beginner" }, { questions: onlyAdvanced });
@@ -295,5 +319,226 @@ describe("match flow", () => {
       game().roundCount,
       QUESTION_BANK.filter((q) => q.difficulty === "advanced" && q.mode === "numeric_puzzle").length,
     );
+  });
+});
+
+describe("classic race (code rounds)", () => {
+  const PASS: JudgeOutcome = { status: "passed", passed: 5, total: 5, tests: [] };
+  const FAIL: JudgeOutcome = { status: "failed", passed: 2, total: 5, tests: [] };
+  const codeSetup = (opts: RoomManagerOptions = {}) =>
+    setup(
+      { modes: ["classic_race"], roundCount: 3, language: "cpp" },
+      { codeRounds: true, timing: { ...TIMING, minCodeRoundMs: 0 }, ...opts },
+    );
+
+  test("without a judge, code rounds are never played", () => {
+    const { rooms, host } = setup({ modes: ["classic_race"] });
+    err(rooms.startGame(host.playerId), "judge isn't running");
+    const mixed = setup({ modes: ["classic_race", "numeric_puzzle"], roundCount: 5 });
+    ok(mixed.rooms.startGame(mixed.host.playerId));
+    mixed.clock.advance(TIMING.countdownMs);
+    assert.equal(mixed.game().question!.mode, "numeric_puzzle");
+  });
+
+  test("players see the starter and visible tests only; the judge gets every test", () => {
+    const { rooms, host, game, clock } = codeSetup();
+    ok(rooms.startGame(host.playerId));
+    clock.advance(TIMING.countdownMs);
+    const q = game().question!;
+    assert.equal(q.mode, "classic_race");
+    assert.equal(q.input.kind, "code");
+    const input = q.input as Extract<typeof q.input, { kind: "code" }>;
+    assert.equal(input.language, "cpp");
+    assert.match(input.starter, /int main/);
+    const def = byId(q.id);
+    assert.equal(input.examples.length, def.tests!.filter((t) => !t.hidden).length);
+    assert.ok(!JSON.stringify(game()).includes(def.variants.cpp!.answer), "reference solution stays secret");
+
+    const { request } = ok(rooms.submitCode(host.playerId, 1, "int main(){}"));
+    assert.equal(request.tests.length, def.tests!.length);
+    assert.equal(request.language, "cpp");
+  });
+
+  test("one attempt judged at a time; retries allowed; points use submission time", () => {
+    const { rooms, host, guest, game, clock } = codeSetup();
+    ok(rooms.startGame(host.playerId));
+    clock.advance(TIMING.countdownMs);
+
+    err(rooms.submitAnswer(host.playerId, 1, "5"), "answered with code");
+    err(rooms.submitCode(host.playerId, 1, "   "), "write some code");
+    const a1 = ok(rooms.submitCode(host.playerId, 1, "attempt one"));
+    assert.equal(a1.attempt, 1);
+    err(rooms.submitCode(host.playerId, 1, "too soon"), "still being judged");
+    assert.equal(game().progress![host.playerId]!.judging, true);
+
+    const f1 = rooms.applyJudgement(host.playerId, 1, 1, FAIL)!;
+    assert.deepEqual([f1.status, f1.passed, f1.points], ["failed", 2, 0]);
+    assert.deepEqual(game().progress![host.playerId], { attempts: 1, passed: 2, total: 5, solved: false, judging: false });
+
+    // Submitted at +5s, judged 3s later: scored as +5s.
+    clock.advance(5_000);
+    const a2 = ok(rooms.submitCode(host.playerId, 1, "attempt two"));
+    clock.skip(3_000);
+    const f2 = rooms.applyJudgement(host.playerId, 1, a2.attempt, PASS)!;
+    assert.equal(f2.points, pointsFor(5_000, ROUND_MS));
+    assert.equal(game().scores[host.playerId], 0, "code points also wait for the reveal");
+    err(rooms.submitCode(host.playerId, 1, "again"), "already solved");
+    assert.deepEqual(game().answered, [host.playerId]);
+    assert.equal(game().phase, "question", "guest hasn't solved it yet");
+
+    // Stale or duplicate results are ignored.
+    assert.equal(rooms.applyJudgement(host.playerId, 1, a2.attempt, PASS), null);
+    assert.equal(rooms.applyJudgement(guest.playerId, 1, 1, PASS), null);
+
+    // Guest solves: everyone's done, round ends; the fastest solution is shown.
+    const g = ok(rooms.submitCode(guest.playerId, 1, "guest code"));
+    rooms.applyJudgement(guest.playerId, 1, g.attempt, PASS);
+    assert.equal(game().phase, "reveal");
+    const reveal = game().reveal!;
+    assert.deepEqual(reveal.winningCode, { playerId: host.playerId, code: "attempt two" });
+    assert.equal(reveal.correctAnswer, byId(game().question!.id).variants.cpp!.answer);
+    assert.deepEqual(reveal.results.map((r) => r.answer), ["solved (2 tries)", "solved (1 try)"]);
+  });
+
+  test("a result that arrives after time's up still counts if submitted in time", () => {
+    const { rooms, host, game, clock } = codeSetup();
+    ok(rooms.startGame(host.playerId));
+    clock.advance(TIMING.countdownMs);
+    clock.advance(ROUND_MS - 1_000);
+    const a = ok(rooms.submitCode(host.playerId, 1, "last second"));
+    clock.advance(1_000);
+    assert.equal(game().phase, "reveal");
+    assert.equal(game().reveal!.results[0]!.answer, "judging…");
+
+    clock.skip(500);
+    const f = rooms.applyJudgement(host.playerId, 1, a.attempt, PASS)!;
+    assert.equal(f.points, pointsFor(ROUND_MS - 1_000, ROUND_MS));
+    assert.equal(game().reveal!.results[0]!.answer, "solved (1 try)", "reveal updates live");
+    err(rooms.submitCode(host.playerId, 1, "too late"), "round is over");
+  });
+
+  test("code rounds get at least the minimum round time", () => {
+    const { rooms, host, game, clock } = setup(
+      { modes: ["classic_race"] },
+      { codeRounds: true, timing: { ...TIMING, minCodeRoundMs: 180_000 } },
+    );
+    ok(rooms.startGame(host.playerId));
+    clock.advance(TIMING.countdownMs);
+    assert.equal(game().phaseDurationMs, 180_000);
+  });
+});
+
+describe("beginner game modes", () => {
+  const STEP = { U: [-1, 0], D: [1, 0], L: [0, -1], R: [0, 1] } as const;
+  /** Independent BFS: fewest straight-line commands (1–9 squares) from S to G. */
+  function fewestCommands(grid: string[]): number {
+    const start = grid.findIndex((r) => r.includes("S"));
+    const key = (r: number, c: number) => `${r},${c}`;
+    const dist = new Map([[key(start, grid[start]!.indexOf("S")), 0]]);
+    const queue: [number, number][] = [[start, grid[start]!.indexOf("S")]];
+    while (queue.length) {
+      const [r, c] = queue.shift()!;
+      if (grid[r]![c] === "G") return dist.get(key(r, c))!;
+      for (const [dr, dc] of Object.values(STEP)) {
+        for (let n = 1, rr = r + dr, cc = c + dc; n <= 9; n++, rr += dr, cc += dc) {
+          const cell = grid[rr]?.[cc];
+          if (cell === undefined || cell === "#") break;
+          if (!dist.has(key(rr, cc))) {
+            dist.set(key(rr, cc), dist.get(key(r, c))! + 1);
+            queue.push([rr, cc]);
+          }
+        }
+      }
+    }
+    return Infinity;
+  }
+
+  test("every maze's stored program is valid and as short as possible", () => {
+    for (const q of QUESTION_BANK.filter((q) => q.mode === "robot_maze")) {
+      const rq = round(q.id);
+      assert.ok(robotMaze.isCorrect(q.variants.any!.answer, rq), `${q.id}: stored program reaches the flag`);
+      const length = q.variants.any!.answer.split(" ").length;
+      assert.equal(length, fewestCommands(q.variants.any!.options!), `${q.id}: stored program is minimal`);
+    }
+  });
+
+  test("robot maze: crashes, overshooting and bonus", () => {
+    const q = round("maze-shortcut"); // S..#... / shortest ↓4 →5 ↓2 ←5
+    const parse = (p: [string, number][]) => robotMaze.parseAnswer(p.map(([dir, times]) => ({ dir, times })), q)!;
+    const best = parse([["D", 4], ["R", 5], ["D", 2], ["L", 5]]);
+    assert.equal(best, "↓4 →5 ↓2 ←5");
+    assert.ok(robotMaze.isCorrect(best, q));
+    assert.equal(robotMaze.bonus!(best, q), MAZE_BONUS);
+    assert.match(robotMaze.describe!(best, q), /4 commands ⭐/);
+
+    const longer = parse([["D", 4], ["R", 5], ["D", 1], ["D", 1], ["L", 5]]);
+    assert.ok(robotMaze.isCorrect(longer, q));
+    assert.equal(robotMaze.bonus!(longer, q), 0);
+
+    assert.ok(!robotMaze.isCorrect(parse([["R", 3]]), q), "walking into a wall crashes");
+    assert.ok(!robotMaze.isCorrect(parse([["U", 1]]), q), "leaving the grid crashes");
+    assert.ok(!robotMaze.isCorrect(parse([["D", 4], ["R", 5], ["D", 2], ["L", 4]]), q), "must stop on the flag");
+    for (const bad of [[], [{ dir: "X", times: 1 }], [{ dir: "U", times: 0 }], [{ dir: "U", times: 10 }], "↓4"]) {
+      assert.equal(robotMaze.parseAnswer(bad, q), null, `rejects ${JSON.stringify(bad)}`);
+    }
+  });
+
+  test("every swap puzzle's minimum is its inversion count", () => {
+    for (const q of QUESTION_BANK.filter((q) => q.mode === "swap_sort")) {
+      const cards = q.variants.any!.options!.map(Number);
+      assert.equal(Number(q.variants.any!.answer), inversions(cards), q.id);
+    }
+  });
+
+  test("swap sort: must end sorted; minimum swaps earns the bonus", () => {
+    const q = round("swap-four"); // [3, 1, 4, 2], minimum 3
+    assert.deepEqual(swapSort.input(q), { kind: "swaps", cards: [3, 1, 4, 2] });
+    // 3 1 4 2 → 1 3 4 2 → 1 3 2 4 → 1 2 3 4
+    const best = swapSort.parseAnswer([0, 2, 1], q)!;
+    assert.deepEqual(applySwaps([3, 1, 4, 2], [0, 2, 1]), [1, 2, 3, 4]);
+    assert.ok(swapSort.isCorrect(best, q));
+    assert.equal(swapSort.bonus!(best, q), SWAP_BONUS);
+    assert.equal(swapSort.describe!(best, q), "3 swaps ⭐");
+
+    const wasteful = swapSort.parseAnswer([0, 0, 0, 2, 1], q)!;
+    assert.ok(swapSort.isCorrect(wasteful, q));
+    assert.equal(swapSort.bonus!(wasteful, q), 0);
+    assert.ok(!swapSort.isCorrect(swapSort.parseAnswer([0], q)!, q));
+    assert.equal(swapSort.describe!(swapSort.parseAnswer([0], q)!, q), "not sorted (1 swaps)");
+    for (const bad of [[3], [-1], [0.5], "0,1", null]) assert.equal(swapSort.parseAnswer(bad, q), null);
+  });
+
+  test("logic puzzles use choices when they have options, a number otherwise", () => {
+    const river = round("logic-river");
+    assert.equal(logicPuzzle.input(river).kind, "choice");
+    assert.ok(logicPuzzle.isCorrect(logicPuzzle.parseAnswer("7", river)!, river));
+    assert.equal(logicPuzzle.parseAnswer("8", river), null, "not one of the options");
+    const snail = round("logic-snail");
+    assert.equal(logicPuzzle.input(snail).kind, "number");
+    assert.ok(logicPuzzle.isCorrect(logicPuzzle.parseAnswer(" 8 ", snail)!, snail));
+    for (const q of QUESTION_BANK.filter((q) => q.mode === "logic_puzzle" && q.variants.any!.options)) {
+      assert.ok(q.variants.any!.options!.includes(q.variants.any!.answer), `${q.id} options include the answer`);
+    }
+  });
+
+  test("bonus points are added to correct answers in a match", () => {
+    const { rooms, host, game, clock } = setup({ modes: ["swap_sort"], difficulty: "beginner" });
+    ok(rooms.startGame(host.playerId));
+    clock.advance(TIMING.countdownMs);
+    const cards = (game().question!.input as { cards: number[] }).cards;
+    // Bubble sort's swaps are always the minimum.
+    const swapsList: number[] = [];
+    const a = [...cards];
+    for (let pass = 0; pass < a.length; pass++)
+      for (let i = 0; i + 1 < a.length; i++)
+        if (a[i]! > a[i + 1]!) {
+          [a[i], a[i + 1]] = [a[i + 1]!, a[i]!];
+          swapsList.push(i);
+        }
+    ok(rooms.submitAnswer(host.playerId, 1, swapsList));
+    clock.advance(ROUND_MS);
+    const result = game().reveal!.results.find((r) => r.playerId === host.playerId)!;
+    assert.equal(result.points, pointsFor(0, ROUND_MS) + SWAP_BONUS);
+    assert.match(result.answer!, /⭐/);
   });
 });

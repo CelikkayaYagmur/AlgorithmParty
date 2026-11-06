@@ -1,22 +1,36 @@
 @import "tailwindcss";
 
-/* Party games are played on a dark screen; one theme keeps it simple for the MVP. */
+/* Palette: #780000 dark red · #C1121F red · #FDF0D5 cream · #003049 navy · #669BBC steel blue.
+   Light theme: cream background, light-blue cards, navy text and highlights; no red.
+   Shades are mixed from the five; green is kept only to mean "correct". */
 :root {
-  --background: #0f0d1a;
-  --card: #1a1729;
-  --surface: #221e35;
-  --line: #2f2a47;
-  --foreground: #f1eefb;
-  --muted: #a39dbd;
-  --accent: #8b5cf6;
-  --accent-fg: #ffffff;
-  --success: #34d399;
-  --danger: #f87171;
-  color-scheme: dark;
+  --maroon: #780000;
+  --red: #c1121f;
+  --cream: #fdf0d5;
+  --navy: #003049;
+  --steel: #669bbc;
+
+  --background: var(--cream);
+  /* the second, darker beige: the band at the bottom of every page */
+  --background-deep: #efe2c4;
+  /* steel blue lightened (25% steel, 75% white) */
+  --card: #d9e6ee;
+  /* cream inputs and buttons inside the blue cards */
+  --surface: #fdf6e6;
+  --line: #b4cadb;
+  --foreground: var(--navy);
+  --muted: #47677f;
+  --accent: var(--navy);
+  --accent-fg: var(--cream);
+  --success: #2f7d4f;
+  /* "wrong" and errors: a dark blue a step lighter than the navy text */
+  --danger: #1d5a82;
+  color-scheme: light;
 }
 
 @theme inline {
   --color-background: var(--background);
+  --color-background-deep: var(--background-deep);
   --color-card: var(--card);
   --color-surface: var(--surface);
   --color-line: var(--line);
@@ -26,13 +40,19 @@
   --color-accent-fg: var(--accent-fg);
   --color-success: var(--success);
   --color-danger: var(--danger);
+  --color-maroon: var(--maroon);
+  --color-red: var(--red);
+  --color-cream: var(--cream);
+  --color-navy: var(--navy);
+  --color-steel: var(--steel);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
 body {
+  /* Fixed and not repeated: a repeating glow made a visible line further down the page. */
   background:
-    radial-gradient(ellipse 80% 50% at 50% -10%, rgb(139 92 246 / 0.18), transparent),
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgb(0 48 73 / 0.08), transparent) fixed no-repeat,
     var(--background);
   color: var(--foreground);
 }

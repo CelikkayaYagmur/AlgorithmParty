@@ -1,5 +1,6 @@
 # Local services. Start with: docker compose up -d
-# Redis and Judge0 join here in Weeks 4-5.
+# Player code doesn't run here: the judge worker starts a throwaway container
+# from the sandbox image per submission (build it with `npm run sandbox:build`).
 services:
   postgres:
     image: postgres:17-alpine
@@ -13,6 +14,16 @@ services:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U algoparty -d algoparty"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
       interval: 2s
       timeout: 3s
       retries: 15

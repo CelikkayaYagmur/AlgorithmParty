@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { DIFFICULTIES, LANGUAGES, MODES } from "../../shared/types.js";
 import { createDb } from "./db.js";
+import { createQueueJudge } from "./judge/queue.js";
 import { QUESTION_BANK } from "./questions/bank.js";
 import { pickQuestions } from "./questions/index.js";
 import { loadQuestions } from "./questions/store.js";
@@ -56,10 +57,19 @@ function logPool(questions: QuestionDef[]) {
 const questions = await questionPool();
 logPool(questions);
 
+// Code rounds go through Redis to the judge worker (`npm run worker`).
+const judge = process.env.REDIS_URL ? createQueueJudge(process.env.REDIS_URL) : null;
+console.log(
+  judge
+    ? "Code rounds on: submissions go to the judge queue. Run `npm run worker` to judge them."
+    : "REDIS_URL not set: code rounds are off.",
+);
+
 const { httpServer } = createGameServer({
   clientOrigin: CLIENT_ORIGIN,
   reconnectGraceMs: RECONNECT_GRACE_MS,
   questions,
+  ...(judge && { judge: judge.judge }),
 });
 httpServer.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);

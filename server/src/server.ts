@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { Server, type Socket } from "socket.io";
 import type { Timing } from "./game.js";
+import type { Judge, JudgeOutcome } from "./judge/types.js";
 import type { QuestionDef } from "./questions/types.js";
 import { RoomManager } from "./rooms.js";
 import type {
@@ -29,6 +30,8 @@ export interface GameServerOptions {
   roundMsOverride?: number;
   /** The question pool; defaults to the built-in bank. */
   questions?: QuestionDef[];
+  /** Judges code submissions. Without one, code rounds are switched off. */
+  judge?: Judge;
 }
 
 const NOT_SEATED = { ok: false, error: "You are not in a room" } as const;
@@ -40,6 +43,7 @@ export function createGameServer({
   timing,
   roundMsOverride,
   questions,
+  judge,
 }: GameServerOptions) {
   const httpServer = createServer();
   const io: GameServer = new Server(httpServer, { cors: { origin: clientOrigin } });
@@ -47,6 +51,7 @@ export function createGameServer({
     ...(timing && { timing }),
     ...(roundMsOverride !== undefined && { roundMsOverride }),
     ...(questions && { questions }),
+    codeRounds: judge !== undefined,
   });
 
   // The live connection for each seated player, and pending removals for offline ones.
@@ -160,6 +165,29 @@ export function createGameServer({
       // Answer the submitter first, then update everyone's scoreboard.
       ack(cb, res);
       if (res.ok) publish(roomCode!);
+    });
+
+    socket.on("game:submitCode", (payload, cb) => {
+      const { playerId } = socket.data;
+      const res = playerId && judge ? rooms.submitCode(playerId, payload?.round, payload?.code) : NOT_SEATED;
+      if (!res.ok) return ack(cb, res);
+
+      const { attempt, request, roomCode } = res.data;
+      const round = payload.round;
+      ack(cb, { ok: true, data: { attempt } });
+      publish(roomCode); // everyone sees "judging…"
+
+      judge!(request)
+        .catch((e: unknown): JudgeOutcome => {
+          console.error("Judge failed:", e);
+          return { status: "error", passed: 0, total: request.tests.length, tests: [], compileError: "The judge couldn't run your code. Try again." };
+        })
+        .then((outcome) => {
+          const feedback = rooms.applyJudgement(playerId!, round, attempt, outcome);
+          if (!feedback) return;
+          socketOf.get(playerId!)?.emit("game:codeResult", feedback);
+          publish(roomCode);
+        });
     });
 
     socket.on("game:backToLobby", (cb) => {

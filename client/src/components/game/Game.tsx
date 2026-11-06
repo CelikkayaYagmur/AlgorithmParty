@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import type { AnswerFeedback, GameState, Player, RoomState } from "@shared/types";
+import type { CodeProgress, GameState, Player, RoomState } from "@shared/types";
 import { MODE_LABELS } from "@/components/SettingsForm";
 import { Button, Card, ErrorText } from "@/components/ui";
 import { useRemainingMs } from "@/lib/clock";
 import { useRoom } from "@/lib/room-context";
 import { AnswerArea } from "@/modes";
+import { CodeRound } from "./CodeRound";
 
 export function Game({ room }: { room: RoomState }) {
   const game = room.game!;
@@ -20,7 +21,11 @@ export function Game({ room }: { room: RoomState }) {
         <RoundHeader game={game} />
         {game.phase === "question" ? (
           // Keyed by round so answer state resets for each question.
-          <QuestionCard key={game.round} game={game} />
+          game.question?.input.kind === "code" ? (
+            <CodeRound key={game.round} game={game} />
+          ) : (
+            <QuestionCard key={game.round} game={game} />
+          )
         ) : (
           <RevealCard room={room} />
         )}
@@ -75,18 +80,18 @@ function RoundHeader({ game }: { game: GameState }) {
 function QuestionCard({ game }: { game: GameState }) {
   const { submitAnswer, myId } = useRoom();
   const question = game.question!;
-  const [feedback, setFeedback] = useState<AnswerFeedback | null>(null);
+  const [locked, setLocked] = useState(false);
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   // Also covers a refresh mid-round: the server remembers we answered.
-  const answered = feedback !== null || (myId !== undefined && game.answered.includes(myId));
+  const answered = locked || (myId !== undefined && game.answered.includes(myId));
 
   async function handleSubmit(answer: unknown) {
     setSending(true);
     setError("");
     const res = await submitAnswer(game.round, answer);
     setSending(false);
-    if (res.ok) setFeedback(res.data);
+    if (res.ok) setLocked(true);
     else setError(res.error);
   }
 
@@ -97,21 +102,10 @@ function QuestionCard({ game }: { game: GameState }) {
       {question.code && <CodeBlock code={question.code} />}
 
       {answered ? (
-        <div
-          className={`rounded-xl px-4 py-3 font-semibold ${
-            feedback === null
-              ? "bg-surface text-muted"
-              : feedback.correct
-                ? "bg-success/15 text-success"
-                : "bg-danger/15 text-danger"
-          }`}
-        >
-          {feedback === null
-            ? "Answer locked in."
-            : feedback.correct
-              ? `Correct! +${feedback.points}`
-              : "Not quite."}
-          <span className="ml-2 font-normal text-muted">Waiting for the others…</span>
+        // Right or wrong is revealed when the round ends, for everyone at once.
+        <div className="rounded-xl border border-steel/40 bg-steel/15 px-4 py-3 font-semibold text-foreground">
+          Answer locked in 🔒
+          <span className="ml-2 font-normal text-muted">Results when the round ends…</span>
         </div>
       ) : (
         <AnswerArea question={question} disabled={sending} onSubmit={handleSubmit} />
@@ -132,6 +126,7 @@ function CodeBlock({ code }: { code: string }) {
 function RevealCard({ room }: { room: RoomState }) {
   const reveal = room.game!.reveal!;
   const question = room.game!.question;
+  const isCode = question?.input.kind === "code";
   const longAnswer = reveal.correctAnswer.length > 12;
   const nickname = nicknames(room.players);
   const results = [...reveal.results].sort(
@@ -140,15 +135,38 @@ function RevealCard({ room }: { room: RoomState }) {
 
   return (
     <Card className="flex flex-col gap-5">
-      <div className="flex flex-col gap-1">
-        <span className="text-xs font-semibold uppercase tracking-wider text-muted">Answer</span>
-        <span
-          className={`font-mono font-black break-words text-success ${longAnswer ? "text-2xl" : "text-4xl"}`}
-        >
-          {reveal.correctAnswer}
-        </span>
-      </div>
-      {question?.code && <CodeBlock code={question.code} />}
+      {isCode ? (
+        <>
+          {reveal.winningCode ? (
+            <div className="flex flex-col gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wider text-muted">
+                Fastest solution · {nickname.get(reveal.winningCode.playerId) ?? "Someone"}
+              </span>
+              <CodeBlock code={reveal.winningCode.code} />
+            </div>
+          ) : (
+            <p className="text-lg font-semibold">Nobody solved it this time.</p>
+          )}
+          <details className="rounded-xl border border-line px-4 py-3">
+            <summary className="cursor-pointer text-sm font-semibold text-muted">Reference solution</summary>
+            <div className="mt-3">
+              <CodeBlock code={reveal.correctAnswer} />
+            </div>
+          </details>
+        </>
+      ) : (
+        <>
+          <div className="flex flex-col gap-1">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted">Answer</span>
+            <span
+              className={`font-mono font-black break-words text-success ${longAnswer ? "text-2xl" : "text-4xl"}`}
+            >
+              {reveal.correctAnswer}
+            </span>
+          </div>
+          {question?.code && <CodeBlock code={question.code} />}
+        </>
+      )}
       <p className="rounded-xl bg-surface px-4 py-3 leading-relaxed">💡 {reveal.explanation}</p>
       <ul className="flex flex-col gap-2">
         {results.map((r) => (
@@ -180,15 +198,20 @@ function Scoreboard({ room }: { room: RoomState }) {
           <li
             key={player.id}
             className={`flex items-center gap-3 rounded-xl px-3 py-2 transition ${
-              player.id === myId ? "bg-accent/15" : "bg-surface"
+              player.id === myId ? "bg-surface ring-2 ring-accent/60" : "bg-surface"
             } ${player.connected ? "" : "opacity-50"}`}
           >
             <span className="w-5 text-right text-sm text-muted tabular-nums">{rank}</span>
             <span className="truncate font-medium">{player.nickname}</span>
-            {game.phase === "question" && game.answered.includes(player.id) && (
-              <span className="text-xs text-success" title="Answered">
-                ✓
-              </span>
+            {game.phase === "question" && game.progress ? (
+              <CodeProgressBadge progress={game.progress[player.id]} />
+            ) : (
+              game.phase === "question" &&
+              game.answered.includes(player.id) && (
+                <span className="text-xs text-success" title="Answered">
+                  ✓
+                </span>
+              )
             )}
             <span className="ml-auto flex items-baseline gap-2 tabular-nums">
               {game.phase === "reveal" && (gained.get(player.id) ?? 0) > 0 && (
@@ -200,6 +223,27 @@ function Scoreboard({ room }: { room: RoomState }) {
         ))}
       </ol>
     </Card>
+  );
+}
+
+/** "3/5" tests, "judging…" or ✓ for a player in a code round; never their code. */
+function CodeProgressBadge({ progress }: { progress: CodeProgress | undefined }) {
+  if (!progress || progress.attempts === 0) return null;
+  if (progress.solved) {
+    return (
+      <span className="text-xs text-success" title="Solved">
+        ✓
+      </span>
+    );
+  }
+  if (progress.judging) return <span className="text-xs text-muted">judging…</span>;
+  return (
+    <span className="flex items-center gap-1.5 text-xs text-muted" title={`${progress.passed} of ${progress.total} tests`}>
+      <span className="h-1.5 w-10 overflow-hidden rounded-full bg-background">
+        <span className="block h-full bg-accent" style={{ width: `${(progress.passed / Math.max(progress.total, 1)) * 100}%` }} />
+      </span>
+      {progress.passed}/{progress.total}
+    </span>
   );
 }
 
@@ -221,7 +265,7 @@ function FinalStandings({ room }: { room: RoomState }) {
           <li
             key={player.id}
             className={`flex items-center gap-3 rounded-xl px-4 py-3 ${
-              rank === 1 ? "bg-accent/20 text-lg font-bold" : "bg-surface"
+              rank === 1 ? "bg-surface text-lg font-bold ring-2 ring-accent" : "bg-surface"
             }`}
           >
             <span className="w-7 text-center">{medals[rank - 1] ?? rank}</span>

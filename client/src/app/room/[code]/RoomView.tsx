@@ -149,7 +149,7 @@ function Lobby({ room }: { room: RoomState }) {
                   p.connected ? "" : "opacity-50"
                 }`}
               >
-                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent/20 text-sm font-bold text-accent">
+                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-sm font-bold text-accent-fg">
                   {p.nickname[0]?.toUpperCase()}
                 </span>
                 <span className="truncate font-medium">{p.nickname}</span>
@@ -157,7 +157,7 @@ function Lobby({ room }: { room: RoomState }) {
                   {!p.connected && <span className="text-muted">reconnecting…</span>}
                   {p.id === myId && <span className="text-muted">you</span>}
                   {p.isHost && (
-                    <span className="rounded-md bg-accent/20 px-1.5 py-0.5 font-semibold text-accent">
+                    <span className="rounded-md bg-accent px-1.5 py-0.5 font-semibold text-accent-fg">
                       host
                     </span>
                   )}

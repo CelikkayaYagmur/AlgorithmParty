@@ -21,6 +21,10 @@ export const MODE_LABELS: Record<Mode, { name: string; hint: string }> = {
   output_prediction: { name: "Output Prediction", hint: "What does this code print?" },
   numeric_puzzle: { name: "Number Puzzle", hint: "Solve it in your head" },
   algorithm_trace: { name: "Algorithm Trace", hint: "Order the steps" },
+  robot_maze: { name: "Robot Maze", hint: "Program a robot to the flag" },
+  swap_sort: { name: "Swap Sort", hint: "Sort cards in the fewest swaps" },
+  logic_puzzle: { name: "Logic Puzzle", hint: "Classic riddles" },
+  classic_race: { name: "Classic Race", hint: "Write code: first correct program wins" },
 };
 
 const ROUND_TIMES = [30, 60, 90, 120, 180, 300].filter(
@@ -88,7 +92,7 @@ export function SettingsForm({ value, onChange }: Props) {
               <label
                 key={mode}
                 className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 transition ${
-                  checked ? "border-accent/60 bg-accent/10" : "border-line bg-surface"
+                  checked ? "border-accent bg-surface" : "border-line bg-surface/50"
                 } ${readOnly || isLastChecked ? "cursor-default" : "cursor-pointer hover:border-accent/40"}`}
               >
                 <input

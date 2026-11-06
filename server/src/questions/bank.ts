@@ -1,8 +1,11 @@
+import { CODE_BANK } from "./codeBank.js";
+import { GAME_BANK } from "./gameBank.js";
 import type { QuestionDef } from "./types.js";
 
 // The starting question set. Every answer was verified by running code: number
 // puzzles by brute force, Output Prediction snippets in both Python and C++,
-// and traces with real implementations of each algorithm.
+// traces with real implementations of each algorithm, and Classic Race
+// solutions in the sandbox (`npm run verify:questions`).
 // `npm run db:seed` loads this file into PostgreSQL.
 
 const n = (
@@ -385,4 +388,10 @@ export const QUESTION_BANK: QuestionDef[] = [
     "Post-order visits the root last: the whole left subtree (A C E D B), then the right subtree (H I G), then F.",
     TREE,
   ),
+
+  // ---- Robot Maze, Swap Sort, Logic Puzzles ----
+  ...GAME_BANK,
+
+  // ---- Classic Race (code) ----
+  ...CODE_BANK,
 ];

@@ -7,9 +7,22 @@ export type Language = (typeof LANGUAGES)[number];
 export const DIFFICULTIES = ["beginner", "intermediate", "advanced"] as const;
 export type Difficulty = (typeof DIFFICULTIES)[number];
 
-// MVP ships with no-code modes only.
-export const MODES = ["output_prediction", "numeric_puzzle", "algorithm_trace"] as const;
+export const NO_CODE_MODES = [
+  "output_prediction",
+  "numeric_puzzle",
+  "algorithm_trace",
+  "robot_maze",
+  "swap_sort",
+  "logic_puzzle",
+] as const;
+/** Rounds where players write code that runs against test cases. */
+export const CODE_MODES = ["classic_race"] as const;
+export const MODES = [...NO_CODE_MODES, ...CODE_MODES] as const;
 export type Mode = (typeof MODES)[number];
+export type CodeMode = (typeof CODE_MODES)[number];
+
+export const isCodeMode = (mode: Mode): mode is CodeMode =>
+  (CODE_MODES as readonly string[]).includes(mode);
 
 export interface RoomSettings {
   language: Language;
@@ -29,7 +42,8 @@ export const DEFAULT_SETTINGS: RoomSettings = {
   difficulty: "beginner",
   roundCount: 5,
   roundTimeSec: 90,
-  modes: [...MODES],
+  // Code rounds are opt-in so mixed groups can play without writing code.
+  modes: [...NO_CODE_MODES],
 };
 
 export const NICKNAME_MAX_LENGTH = 20;
@@ -55,7 +69,24 @@ export type AnswerInput =
   /** Pick one; the answer is the chosen option's text. */
   | { kind: "choice"; options: string[] }
   /** Put every item in order; the answer is the items as an array. */
-  | { kind: "order"; items: string[] };
+  | { kind: "order"; items: string[] }
+  /** Program a robot through a grid. Rows use "." floor, "#" wall, "S" start, "G" goal. */
+  | { kind: "maze"; grid: string[] }
+  /** Sort the cards by swapping neighbours; the answer is the swapped positions in order. */
+  | { kind: "swaps"; cards: number[] }
+  /** Write a program that reads stdin and prints the answer; judged against test cases. */
+  | { kind: "code"; language: Language; starter: string; examples: CodeExample[] };
+
+/** One Robot Maze command: move `times` squares (1–9) in a direction. */
+export interface MazeCommand {
+  dir: "U" | "D" | "L" | "R";
+  times: number;
+}
+
+export interface CodeExample {
+  input: string;
+  expected: string;
+}
 
 /** A question as players see it: never includes the answer. */
 export interface PublicQuestion {
@@ -78,9 +109,47 @@ export interface RoundResult {
 }
 
 export interface RoundReveal {
+  /** For code rounds, a reference solution in the room's language. */
   correctAnswer: string;
   explanation: string;
   results: RoundResult[];
+  /** Code rounds: the fastest passing solution, for everyone to look at. */
+  winningCode?: { playerId: string; code: string };
+}
+
+/** What others see of a player's code round, without their code. */
+export interface CodeProgress {
+  attempts: number;
+  /** Best attempt so far. */
+  passed: number;
+  total: number;
+  solved: boolean;
+  judging: boolean;
+}
+
+export interface TestFeedback {
+  hidden: boolean;
+  passed: boolean;
+  timedOut: boolean;
+  /** Only for visible tests: */
+  input?: string;
+  expected?: string;
+  actual?: string;
+  /** Runtime error output, trimmed. */
+  error?: string;
+}
+
+/** Sent only to the player who submitted. */
+export interface JudgeFeedback {
+  round: number;
+  attempt: number;
+  status: "passed" | "failed" | "compile_error" | "error";
+  passed: number;
+  total: number;
+  tests: TestFeedback[];
+  compileError?: string;
+  /** Points earned by this attempt (non-zero only for the first passing one). */
+  points: number;
 }
 
 export interface GameState {
@@ -99,11 +168,13 @@ export interface GameState {
   scores: Record<string, number>;
   /** Set during "reveal", and kept for the last round when "finished". */
   reveal: RoundReveal | null;
+  /** Code rounds only: everyone's test progress. */
+  progress: Record<string, CodeProgress> | null;
 }
 
+/** Whether an answer was right stays secret until the round ends. */
 export interface AnswerFeedback {
-  correct: boolean;
-  points: number;
+  locked: true;
 }
 
 // What every client in the room receives on each change.
@@ -155,6 +226,10 @@ export interface ClientToServerEvents {
     payload: { round: number; answer: unknown },
     ack: (res: Result<AnswerFeedback>) => void,
   ) => void;
+  "game:submitCode": (
+    payload: { round: number; code: string },
+    ack: (res: Result<{ attempt: number }>) => void,
+  ) => void;
   /** Host only, after the match is finished. */
   "game:backToLobby": (ack: (res: Result<RoomState>) => void) => void;
 }
@@ -163,4 +238,6 @@ export interface ServerToClientEvents {
   "room:state": (state: RoomState) => void;
   // The same session was resumed from another tab; this connection is closed.
   "session:replaced": () => void;
+  /** Result of this player's code submission. */
+  "game:codeResult": (feedback: JudgeFeedback) => void;
 }

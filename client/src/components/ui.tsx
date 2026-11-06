@@ -2,7 +2,7 @@
 
 export function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   return (
-    <section className={`rounded-2xl border border-line bg-card p-6 shadow-xl shadow-black/20 ${className}`}>
+    <section className={`rounded-2xl border border-line bg-card p-6 shadow-xl shadow-navy/10 ${className}`}>
       {children}
     </section>
   );

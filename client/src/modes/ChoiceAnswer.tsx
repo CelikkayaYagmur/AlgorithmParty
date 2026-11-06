@@ -3,11 +3,12 @@
 import type { AnswerProps } from "./index";
 
 const SHAPES = ["▲", "◆", "●", "■"];
+// One colour per answer, Kahoot-style: navy, steel, mid blue and a darker cream.
 const COLORS = [
-  "border-rose-400/50 hover:bg-rose-400/15",
-  "border-sky-400/50 hover:bg-sky-400/15",
-  "border-amber-400/50 hover:bg-amber-400/15",
-  "border-emerald-400/50 hover:bg-emerald-400/15",
+  "border-navy bg-navy/10 hover:bg-navy/20",
+  "border-steel bg-steel/10 hover:bg-steel/25",
+  "border-[#1d5a82] bg-[#1d5a82]/10 hover:bg-[#1d5a82]/20",
+  "border-[#b8935a] bg-[#b8935a]/15 hover:bg-[#b8935a]/25",
 ];
 
 /** One tap answers, Kahoot-style. */

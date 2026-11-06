@@ -7,7 +7,9 @@ import {
   MODES,
   NICKNAME_MAX_LENGTH,
   SETTINGS_LIMITS,
+  isCodeMode,
   type AnswerFeedback,
+  type JudgeFeedback,
   type JoinedRoom,
   type Player,
   type Result,
@@ -16,6 +18,7 @@ import {
   type RoomStatus,
 } from "../../shared/types.js";
 import { DEFAULT_TIMING, Match, type Timing } from "./game.js";
+import type { JudgeOutcome, JudgeRequest } from "./judge/types.js";
 import { QUESTION_BANK } from "./questions/bank.js";
 import { pickQuestions } from "./questions/index.js";
 import type { QuestionDef } from "./questions/types.js";
@@ -54,6 +57,8 @@ export interface RoomManagerOptions {
   roundMsOverride?: number;
   /** The question pool; defaults to the built-in bank. */
   questions?: QuestionDef[];
+  /** Code rounds need a judge (queue + worker); without one they're never picked. */
+  codeRounds?: boolean;
 }
 
 export class RoomManager {
@@ -63,12 +68,14 @@ export class RoomManager {
   private readonly timing: Timing;
   private readonly roundMsOverride: number | undefined;
   private readonly questions: QuestionDef[];
+  private readonly codeRounds: boolean;
 
   constructor(opts: RoomManagerOptions = {}) {
     this.now = opts.now ?? Date.now;
     this.timing = opts.timing ?? DEFAULT_TIMING;
     this.roundMsOverride = opts.roundMsOverride;
     this.questions = opts.questions ?? QUESTION_BANK;
+    this.codeRounds = opts.codeRounds ?? false;
   }
 
   createRoom(nickname: unknown, settings: unknown = {}): Result<JoinedRoom> {
@@ -154,7 +161,11 @@ export class RoomManager {
     if (room.hostId !== playerId) return fail("Only the host can start the game");
     if (room.status !== "lobby") return fail("Game already started");
 
-    const { language, difficulty, modes, roundCount, roundTimeSec } = room.settings;
+    const { language, difficulty, roundCount, roundTimeSec } = room.settings;
+    const modes = room.settings.modes.filter((m) => this.codeRounds || !isCodeMode(m));
+    if (modes.length === 0) {
+      return fail("Code rounds aren't available: the judge isn't running on this server.");
+    }
     const questions = pickQuestions(
       { language, difficulty, modes, count: roundCount },
       Math.random,
@@ -175,6 +186,26 @@ export class RoomManager {
     const res = room.game.submit(playerId, round, answer, this.now());
     if (res.ok) this.endRoundIfEveryoneAnswered(room);
     return res;
+  }
+
+  submitCode(
+    playerId: string,
+    round: unknown,
+    code: unknown,
+  ): Result<{ attempt: number; request: JudgeRequest; roomCode: string }> {
+    const room = this.getRoomOf(playerId);
+    if (!room?.game) return fail("No game in progress");
+    const res = room.game.submitCode(playerId, round, code, this.now());
+    return res.ok ? ok({ ...res.data, roomCode: room.code }) : res;
+  }
+
+  /** Applies a finished judgement; null if it no longer applies (round over, player gone). */
+  applyJudgement(playerId: string, round: number, attempt: number, outcome: JudgeOutcome): JudgeFeedback | null {
+    const room = this.getRoomOf(playerId);
+    if (!room?.game) return null;
+    const feedback = room.game.applyJudgement(playerId, round, attempt, outcome);
+    if (feedback) this.endRoundIfEveryoneAnswered(room);
+    return feedback;
   }
 
   /** Called when a phase deadline passes. Returns true if the room changed. */
@@ -230,7 +261,7 @@ export class RoomManager {
   }
 
   private advance(room: Room) {
-    room.game!.advance(this.now(), [...room.players.keys()]);
+    room.game!.advance(this.now());
     if (room.game!.isFinished) room.status = "finished";
   }
 

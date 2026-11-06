@@ -10,11 +10,14 @@
     "smoke": "tsx scripts/smoke-test.ts",
     "test": "tsx --test test/*.test.ts && tsx scripts/smoke-test.ts",
     "unit": "tsx --test test/*.test.ts",
-    "db:migrate": "prisma migrate dev",
+    "db:migrate": "prisma migrate dev && prisma generate",
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate",
-    "test:db": "tsx --test test/*.db-test.ts"
+    "test:db": "tsx --test test/*.db-test.ts",
+    "worker": "tsx watch src/worker.ts",
+    "sandbox:build": "docker build -t algoparty-sandbox ../sandbox",
+    "verify:questions": "tsx scripts/verify-questions.ts"
   },
   "keywords": [],
   "author": "",
@@ -23,6 +26,7 @@
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
+    "bullmq": "^5.58.0",
     "dotenv": "^17.2.3",
     "socket.io": "^4.8.4"
   },

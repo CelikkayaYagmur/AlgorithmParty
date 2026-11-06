@@ -1,8 +1,12 @@
 import type { Difficulty, Language, Mode, PublicQuestion } from "../../../shared/types.js";
 import { QUESTION_BANK } from "./bank.js";
 import { algorithmTrace } from "./modules/algorithmTrace.js";
+import { classicRace } from "./modules/classicRace.js";
+import { logicPuzzle } from "./modules/logicPuzzle.js";
 import { numericPuzzle } from "./modules/numeric.js";
 import { outputPrediction } from "./modules/outputPrediction.js";
+import { robotMaze } from "./modules/robotMaze.js";
+import { swapSort } from "./modules/swapSort.js";
 import { shuffle } from "./shuffle.js";
 import type { ModeModule, QuestionDef, QuestionVariant, RoundQuestion } from "./types.js";
 
@@ -13,6 +17,10 @@ const MODULES: Partial<Record<Mode, ModeModule>> = {
   numeric_puzzle: numericPuzzle,
   output_prediction: outputPrediction,
   algorithm_trace: algorithmTrace,
+  classic_race: classicRace,
+  robot_maze: robotMaze,
+  swap_sort: swapSort,
+  logic_puzzle: logicPuzzle,
 };
 
 export function getModule(mode: Mode): ModeModule {
@@ -50,7 +58,7 @@ export function pickQuestions(
     const variant = variantFor(def, opts.language);
     if (!variant || def.difficulty !== opts.difficulty) continue;
     if (!opts.modes.includes(def.mode) || !MODULES[def.mode]) continue;
-    byMode.set(def.mode, [...(byMode.get(def.mode) ?? []), { def, variant }]);
+    byMode.set(def.mode, [...(byMode.get(def.mode) ?? []), { def, language: opts.language, variant }]);
   }
   const queues = shuffle([...byMode.values()].map((qs) => shuffle(qs, random)), random);
 

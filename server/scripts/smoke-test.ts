@@ -20,8 +20,14 @@ const GRACE_MS = 300;
 const { httpServer, io } = createGameServer({
   clientOrigin: "*",
   reconnectGraceMs: GRACE_MS,
-  timing: { countdownMs: 100, revealMs: 100 },
+  timing: { countdownMs: 100, revealMs: 100, minCodeRoundMs: 0 },
   roundMsOverride: 400,
+  // Fake judge: passes any code containing "SOLVED", after a short delay.
+  judge: async (req) => {
+    await sleep(30);
+    const passed = req.code.includes("SOLVED") ? req.tests.length : 0;
+    return { status: passed ? "passed" : "failed", passed, total: req.tests.length, tests: [] };
+  },
 });
 await new Promise<void>((r) => httpServer.listen(0, r));
 const url = `http://localhost:${(httpServer.address() as AddressInfo).port}`;
@@ -191,9 +197,9 @@ try {
     assert.ok(question.phaseEndsAt! > Date.now(), "deadline is in the future");
 
     // P1 answers; P2 sees the scoreboard move without seeing the answer.
-    const p2Sees = new Promise<RoomState>((r) => p2.on("room:state", (s) => s.game!.answered.length === 1 && r(s)));
+    const p2Sees = new Promise<RoomState>((r) => p2.on("room:state", (s) => s.game?.answered.length === 1 && r(s)));
     const fb = expectOk(await p1.emitWithAck("game:answer", { round: 1, answer: "123456789" }));
-    assert.deepEqual(fb, { correct: false, points: 0 });
+    assert.deepEqual(fb, { locked: true }, "no right/wrong until the reveal");
     assert.ok(!JSON.stringify(await p2Sees).includes("123456789"), "answers stay hidden until reveal");
 
     // Nobody else answers: the round times out on its own, then the next starts.
@@ -207,6 +213,33 @@ try {
     const lobby = expectOk(await p1.emitWithAck("game:backToLobby"));
     assert.equal(lobby.status, "lobby");
     assert.equal(lobby.game, null);
+  });
+
+
+  await test("code round over sockets: judging, private result, everyone's progress", async () => {
+    const p1 = await newClient();
+    const p2 = await newClient();
+    const { state: s0 } = expectOk(
+      await p1.emitWithAck("room:create", { nickname: "C1", settings: { roundCount: 3, modes: ["classic_race"] } }),
+    );
+    expectOk(await p2.emitWithAck("room:join", { code: s0.code, nickname: "C2" }));
+    const q1 = new Promise<RoomState>((r) => p2.on("room:state", (s) => s.game?.phase === "question" && r(s)));
+    expectOk(await p1.emitWithAck("room:start"));
+    const { game } = await q1;
+    assert.equal(game!.question!.input.kind, "code");
+
+    let p2GotResult = false;
+    p2.on("game:codeResult", () => (p2GotResult = true));
+    const p1Result = new Promise((r) => p1.once("game:codeResult", r));
+    const p2SeesSolved = new Promise<RoomState>((r) =>
+      p2.on("room:state", (s) => s.game?.progress?.[s.players[0]!.id]?.solved && r(s)),
+    );
+    expectOk(await p1.emitWithAck("game:submitCode", { round: 1, code: "print('SOLVED')" }));
+    const feedback = (await p1Result) as { status: string; points: number };
+    assert.equal(feedback.status, "passed");
+    assert.ok(feedback.points >= 500);
+    await p2SeesSolved;
+    assert.equal(p2GotResult, false, "results go only to the submitter");
   });
 
   console.log(`\n${passed} passed`);
