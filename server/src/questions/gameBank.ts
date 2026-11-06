@@ -18,7 +18,7 @@ const maze = (
   difficulty,
   title,
   prompt:
-    "Program the robot 🤖 to stop on the flag 🏁. Each command moves it 1–9 squares in a straight line; walls and edges crash it. Fewest commands earns a ⭐ bonus.",
+    "Guide the dot out through the escape hole. Each command slides it 1–9 squares in a straight line, and it must stop right on the hole; walls and edges stop the run. Fewest commands earns a bonus.",
   explanation: `Fewest commands means fewest turns: long straight runs beat zig-zagging. One shortest program: ${shortest}.`,
   variants: { any: { answer: shortest, options: grid } },
 });
@@ -28,7 +28,7 @@ const swaps = (id: string, difficulty: QuestionDef["difficulty"], cards: number[
   mode: "swap_sort",
   difficulty,
   title: `Sort ${cards.length} cards`,
-  prompt: "Sort the cards from smallest to largest by swapping neighbours. Use as few swaps as you can: the minimum earns a ⭐ bonus.",
+  prompt: "Sort the cards from smallest to largest by swapping neighbours. Use as few swaps as you can: the minimum earns a bonus.",
   explanation: `Every neighbour swap fixes exactly one out-of-order pair, so the minimum is the number of such pairs: ${minimum}. That's exactly the swaps bubble sort makes.`,
   variants: { any: { answer: String(minimum), options: cards.map(String) } },
 });
@@ -94,7 +94,7 @@ export const GAME_BANK: QuestionDef[] = [
   ),
   maze(
     "maze-spiral",
-    "intermediate",
+    "beginner",
     "Spiral",
     [
       "S......",
@@ -109,7 +109,7 @@ export const GAME_BANK: QuestionDef[] = [
   ),
   maze(
     "maze-shortcut",
-    "intermediate",
+    "beginner",
     "Find the shortcut",
     [
       "S..#...",
@@ -124,7 +124,7 @@ export const GAME_BANK: QuestionDef[] = [
   ),
   maze(
     "maze-labyrinth",
-    "advanced",
+    "intermediate",
     "Labyrinth",
     [
       "S.#.....",
@@ -140,7 +140,7 @@ export const GAME_BANK: QuestionDef[] = [
   ),
   maze(
     "maze-long-way",
-    "advanced",
+    "intermediate",
     "The long way",
     [
       "S.......",
@@ -153,6 +153,99 @@ export const GAME_BANK: QuestionDef[] = [
       ".......#",
     ],
     "\u21927 \u21932 \u21907 \u21932 \u21927 \u21932 \u21901 \u21931 \u21906 \u21911",
+  ),
+
+  // Bigger generated labyrinths (minimums found by breadth-first search).
+  maze(
+    "maze-crossroads",
+    "intermediate",
+    "Crossroads",
+    [
+      "S#.......",
+      ".#.###.#.",
+      ".#...#.#.",
+      ".#.#.###.",
+      "...#.....",
+      "########.",
+      "G#.....#.",
+      ".#.#.###.",
+      "...#.....",
+    ],
+    "↓4 →2 ↑4 →6 ↓8 ←4 ↑2 ←2 ↓2 ←2 ↑2",
+  ),
+  maze(
+    "maze-switchback",
+    "intermediate",
+    "Switchbacks",
+    [
+      "S#.......",
+      ".#.#.#.#.",
+      ".#.G.#.#.",
+      ".#####.#.",
+      ".#...#.#.",
+      ".#.#.#.##",
+      "...#.#...",
+      "####.###.",
+      ".........",
+    ],
+    "↓6 →2 ↑2 →2 ↓4 →4 ↑2 ←2 ↑6 ←2 ↓2 ←1",
+  ),
+  maze(
+    "maze-catacombs",
+    "advanced",
+    "Catacombs",
+    [
+      "S#.........",
+      ".#.#.######",
+      ".#.#.......",
+      ".#####.###.",
+      ".....#.#...",
+      "####.###.#.",
+      "G..#.....#.",
+      "##.#######.",
+      "...#.....#.",
+      ".###.###.#.",
+      ".......#...",
+    ],
+    "↓4 →4 ↓2 →4 ↑2 →2 ↓6 ←2 ↑2 ←4 ↓2 ←4 ↑2 →2 ↑2 ←2",
+  ),
+  maze(
+    "maze-escape",
+    "advanced",
+    "The great escape",
+    [
+      "S..#.......",
+      "##.#.#.###.",
+      "...#.#.#.#.",
+      ".###.#.#.#.",
+      ".#...#.#.#.",
+      ".#.###.#.#.",
+      ".#.#...#...",
+      ".###.###.##",
+      ".....#G#...",
+      "######.###.",
+      "...........",
+    ],
+    "→2 ↓2 ←2 ↓6 →4 ↑2 →2 ↑6 →4 ↓6 ←2 ↓2 →2 ↓2 ←4 ↑2",
+  ),
+  maze(
+    "maze-underground",
+    "advanced",
+    "Underground",
+    [
+      "S....#...#.",
+      "####.#.#.#.",
+      "G..#...#.#.",
+      "##.#####.#.",
+      ".......#.#.",
+      ".#######.#.",
+      "...#...#.#.",
+      ".#.#.#.#.#.",
+      ".#.....#...",
+      ".#####.###.",
+      ".....#.....",
+    ],
+    "→4 ↓2 →2 ↑2 →2 ↓8 →2 ↓2 ←4 ↑2 ←4 ↑2 ←2 ↑2 →2 ↑2 ←2",
   ),
 
   // ---- Swap Sort ----

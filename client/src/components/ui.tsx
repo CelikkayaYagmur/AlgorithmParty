@@ -10,7 +10,7 @@ export function Card({
   id?: string;
 }) {
   return (
-    <section id={id} className={`rounded-2xl border border-line bg-card p-6 shadow-xl shadow-navy/10 ${className}`}>
+    <section id={id} data-card className={`rounded-2xl border border-line bg-card p-6 shadow-xl shadow-navy/10 ${className}`}>
       {children}
     </section>
   );

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Editor from "@monaco-editor/react";
 import type { GameState, JudgeFeedback, Language, TestFeedback } from "@shared/types";
+import { CheckIcon, CrossIcon } from "@/components/icons";
 import { Button, Card, ErrorText } from "@/components/ui";
 import { useRoom } from "@/lib/room-context";
 
@@ -141,7 +142,9 @@ function TestRow({ test, index }: { test: TestFeedback; index: number }) {
   return (
     <li className="rounded-xl border border-line px-3 py-2 text-sm">
       <div className="flex items-center gap-2">
-        <span className={test.passed ? "text-success" : "text-danger"}>{test.passed ? "✓" : "✗"}</span>
+        <span className={test.passed ? "text-success" : "text-danger"} aria-label={test.passed ? "Passed" : "Failed"}>
+          {test.passed ? <CheckIcon /> : <CrossIcon />}
+        </span>
         <span className="font-medium">{label}</span>
         {!test.passed && test.error && <span className="truncate text-muted">{test.error.split("\n")[0]}</span>}
       </div>

@@ -45,7 +45,7 @@ export const swapSort: ModeModule = {
     const n = parseSwaps(answer).length;
     const sorted = isSorted(applySwaps(cards(q), parseSwaps(answer)));
     if (!sorted) return `not sorted (${n} swaps)`;
-    return `${n} ${n === 1 ? "swap" : "swaps"}${n === Number(q.variant.answer) ? " ⭐" : ""}`;
+    return `${n} ${n === 1 ? "swap" : "swaps"}${n === Number(q.variant.answer) ? ", bonus" : ""}`;
   },
 
   displayAnswer: (q) => `${q.variant.answer} swaps (the minimum)`,

@@ -203,11 +203,14 @@ try {
     assert.ok(!JSON.stringify(await p2Sees).includes("123456789"), "answers stay hidden until reveal");
 
     // Nobody else answers: the round times out on its own, then the next starts.
-    const reveal = (await phase(p2, "reveal", 1)).game!;
-    assert.equal(reveal.reveal!.results.find((r) => r.answer !== null)!.answer, "123456789");
+    const between = await phase(p2, "reveal", 1);
+    assert.ok(!JSON.stringify(between).includes("123456789"), "answers stay hidden between rounds");
     await phase(p2, "question", 2);
     const finished = await phase(p2, "finished");
     assert.equal(finished.status, "finished");
+    const recap = finished.game!.recap!;
+    assert.equal(recap.length, 3);
+    assert.equal(recap[0]!.results.find((r) => r.answer !== null)!.answer, "123456789", "revealed at the end");
 
     expectError(await p2.emitWithAck("game:backToLobby"), "only the host");
     const lobby = expectOk(await p1.emitWithAck("game:backToLobby"));
@@ -243,7 +246,7 @@ try {
   });
 
 
-  await test("public rooms: watchers see them appear, fill and disappear live", async () => {
+  await test("public rooms: watchers see them appear, fill and switch to in-game live", async () => {
     const watcher = await newClient();
     const host = await newClient();
     const initial = await watcher.emitWithAck("rooms:watch");
@@ -259,9 +262,11 @@ try {
     expectOk(await (await newClient()).emitWithAck("room:join", { code: state.code, nickname: "Guest" }));
     await fills;
 
-    const gone = next((l) => !l.some((r) => r.code === state.code));
+    const playing = new Promise((r) =>
+      watcher.on("rooms:public", (l) => l.some((x) => x.code === state.code && x.status === "playing") && r(l)),
+    );
     expectOk(await host.emitWithAck("room:start"));
-    await gone;
+    await playing;
     watcher.emit("rooms:unwatch");
   });
 

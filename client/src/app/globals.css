@@ -25,12 +25,65 @@
   --success: #2f7d4f;
   /* "wrong" and errors: a dark blue a step lighter than the navy text */
   --danger: #1d5a82;
+  /* mazes and the third answer button */
+  --maze-wall: var(--navy);
+  --maze-path: rgb(253 240 213 / 0.7);
+  --maze-trail: rgb(102 155 188 / 0.5);
+  --choice-3: #1d5a82;
+  color-scheme: light;
+}
+
+/* Dark mode: the dark blue as background, the light beige for text. Set on
+   <html data-theme="dark"> by the theme switch (or the system setting). */
+:root[data-theme="dark"] {
+  /* near-black navy; the cards and maze band keep their own shades */
+  --background: #00141f;
+  --background-deep: #00243a;
+  --card: #0b3d5c;
+  --surface: #134a6b;
+  --line: #2a5f80;
+  --foreground: var(--cream);
+  --muted: #a8c3d6;
+  --accent: var(--cream);
+  --accent-fg: var(--navy);
+  --success: #8fdcb0;
+  --danger: #f2c48d;
+  --maze-wall: var(--steel);
+  --maze-path: #0f4565;
+  --maze-trail: rgb(253 240 213 / 0.3);
+  /* the bottom maze's trails */
+  --footer-trail: rgb(253 240 213 / 0.35);
+  --choice-3: #8fb8d8;
+  color-scheme: dark;
+}
+
+/* In dark mode the cards keep the light website's look: everything inside a
+   card (text, inputs, buttons, mazes) uses the light colours. */
+:root[data-theme="dark"] [data-card] {
+  --background: var(--cream);
+  --card: #d9e6ee;
+  --surface: #fdf6e6;
+  --line: #b4cadb;
+  --foreground: var(--navy);
+  --muted: #47677f;
+  --accent: var(--navy);
+  --accent-fg: var(--cream);
+  --success: #2f7d4f;
+  --danger: #1d5a82;
+  --maze-wall: var(--navy);
+  --maze-trail: rgb(102 155 188 / 0.5);
+  --choice-3: #1d5a82;
+  color: var(--foreground);
   color-scheme: light;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-background-deep: var(--background-deep);
+  --color-maze-wall: var(--maze-wall);
+  --color-maze-path: var(--maze-path);
+  --color-maze-trail: var(--maze-trail);
+  --color-choice-3: var(--choice-3);
   --color-card: var(--card);
   --color-surface: var(--surface);
   --color-line: var(--line);
@@ -55,4 +108,11 @@ body {
     radial-gradient(ellipse 80% 50% at 50% -10%, rgb(0 48 73 / 0.08), transparent) fixed no-repeat,
     var(--background);
   color: var(--foreground);
+}
+
+/* A refused move in the Escape Maze */
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-3px); }
+  75% { transform: translateX(3px); }
 }

@@ -19,7 +19,7 @@ export function SwapAnswer({ question, disabled, onSubmit }: AnswerProps) {
       <div className="flex flex-wrap items-center gap-1">
         {cards.map((value, i) => (
           <div key={i} className="flex items-center gap-1">
-            <span className="grid h-16 w-12 place-items-center rounded-xl border-2 border-navy bg-navy font-mono text-2xl font-black text-cream shadow sm:h-20 sm:w-14">
+            <span className="grid h-16 w-12 place-items-center rounded-xl border-2 border-foreground bg-foreground font-mono text-2xl font-black text-background shadow sm:h-20 sm:w-14">
               {value}
             </span>
             {i < cards.length - 1 && (

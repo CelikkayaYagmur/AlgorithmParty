@@ -12,8 +12,8 @@ import { useEffect, useRef, useState } from "react";
 // Purely decorative: ignored by screen readers and clicks, and still (no
 // animation) for people who prefer reduced motion.
 
-const BASE_ROWS = 9; // the band's height under the content (odd: walls and corridors alternate)
-const PEAK_ROWS = 16; // how far the mountains can rise above the base (even, so the total stays odd)
+const BASE_ROWS = 7; // the band's height under the content (odd: walls and corridors alternate)
+const PEAK_ROWS = 8; // how far the mountains can rise above the base (even, so the total stays odd)
 const ROWS = BASE_ROWS + PEAK_ROWS;
 const CELL_PX = 28;
 const CLEARANCE_PX = 48; // mountains stay this far from any card or text
@@ -26,7 +26,7 @@ const LOOP_CHANCE = 0.25; // extra openings so robots have loops to meet in
 const CHASE_CHANCE = 0.6; // at a junction, how often a robot heads for the nearest other robot
 // One colour per robot (its body and its trail), so each is easy to follow.
 // Warm and distinct so they stand out against the steel-blue walls. No red.
-const COLORS = ["#003049", "#d9a521", "#e08a3c", "#a8743a", "#5f8a6a", "#7d4f8c", "#1f7a75", "#3d3d3d"];
+const COLORS = ["#2b6f9c", "#d9a521", "#e08a3c", "#a8743a", "#5f8a6a", "#7d4f8c", "#1f7a75", "#3d3d3d"];
 
 type Dir = [number, number];
 const DIRS: Dir[] = [[-1, 0], [1, 0], [0, -1], [0, 1]];
@@ -258,11 +258,24 @@ export function MazeFooter() {
         setWorld((w) => (w?.cols === cols && w.shape === heights.join() ? w : createWorld(cols, heights)));
       });
     };
+    // Size changes of the band or the page...
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     observer.observe(document.body);
+    // ...and any change to the page content. On short pages (the game screens)
+    // the page always fills the window, so a bigger card appearing (countdown →
+    // question) doesn't change any size the ResizeObserver sees.
+    // Watch the whole page (each page has its own <main>), but not the maze itself.
+    const footer = el.closest("footer");
+    const mutations = new MutationObserver((records) => {
+      if (records.some((r) => !footer?.contains(r.target))) measure();
+    });
+    mutations.observe(document.body, { childList: true, subtree: true, characterData: true });
+    window.addEventListener("resize", measure);
     return () => {
       observer.disconnect();
+      mutations.disconnect();
+      window.removeEventListener("resize", measure);
       cancelAnimationFrame(frame);
     };
   }, []);
@@ -298,10 +311,10 @@ export function MazeFooter() {
                   <div key={k} className="aspect-square bg-background-deep p-0.5">
                     <div
                       className={`grid size-full place-items-center rounded-sm text-xs transition-colors duration-200 ${
-                        wall ? "bg-steel" : bumpAt.has(k) ? "animate-pulse bg-[#d9a521]/70" : trail === undefined ? "bg-cream/70" : ""
+                        wall ? "bg-steel" : bumpAt.has(k) ? "animate-pulse bg-[#d9a521]/70" : trail === undefined ? "bg-maze-path" : ""
                       }`}
                       // The trail is tinted in its robot's colour.
-                      style={trail !== undefined && !wall && !bumpAt.has(k) ? { backgroundColor: `${COLORS[trail % COLORS.length]}55` } : undefined}
+                      style={trail !== undefined && !wall && !bumpAt.has(k) ? { backgroundColor: `var(--footer-trail, ${COLORS[trail % COLORS.length]}55)` } : undefined}
                     >
                       {robot !== undefined ? (
                         <span

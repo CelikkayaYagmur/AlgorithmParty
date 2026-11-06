@@ -5,9 +5,9 @@ import type { AnswerProps } from "./index";
 const SHAPES = ["▲", "◆", "●", "■"];
 // One colour per answer, Kahoot-style: navy, steel, mid blue and a darker cream.
 const COLORS = [
-  "border-navy bg-navy/10 hover:bg-navy/20",
+  "border-foreground bg-foreground/10 hover:bg-foreground/20",
   "border-steel bg-steel/10 hover:bg-steel/25",
-  "border-[#1d5a82] bg-[#1d5a82]/10 hover:bg-[#1d5a82]/20",
+  "border-choice-3 bg-choice-3/10 hover:bg-choice-3/20",
   "border-[#b8935a] bg-[#b8935a]/15 hover:bg-[#b8935a]/25",
 ];
 

@@ -65,7 +65,7 @@ export const robotMaze: ModeModule = {
   describe(answer, q) {
     const n = parseProgram(answer).length;
     const best = n <= parseProgram(q.variant.answer).length && reachesGoal(grid(q), parseProgram(answer));
-    return `${answer} (${n} ${n === 1 ? "command" : "commands"}${best ? " ⭐" : ""})`;
+    return `${answer} (${n} ${n === 1 ? "command" : "commands"}${best ? ", bonus" : ""})`;
   },
 
   displayAnswer: (q) => `${q.variant.answer} (${parseProgram(q.variant.answer).length} commands)`,

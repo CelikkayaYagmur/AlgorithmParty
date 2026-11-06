@@ -20,6 +20,7 @@ export function PublicRooms({ onCreatePublic }: { onCreatePublic: () => void }) 
   const shown = (rooms ?? []).filter(
     (r) => (language === "all" || r.language === language) && (difficulty === "all" || r.difficulty === difficulty),
   );
+  const openCount = (rooms ?? []).filter((r) => r.status === "lobby").length;
 
   return (
     <Card className="flex flex-col gap-5">
@@ -27,9 +28,9 @@ export function PublicRooms({ onCreatePublic }: { onCreatePublic: () => void }) 
         <div>
           <h2 className="text-xl font-semibold">
             Public rooms{" "}
-            {rooms && rooms.length > 0 && (
+            {openCount > 0 && (
               <span className="ml-1 rounded-full bg-accent px-2 py-0.5 align-middle text-xs font-semibold text-accent-fg">
-                {rooms.length} open
+                {openCount} open
               </span>
             )}
           </h2>
@@ -66,14 +67,18 @@ export function PublicRooms({ onCreatePublic }: { onCreatePublic: () => void }) 
         </div>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {shown.map((room) => (
-            <li key={room.code} className="flex flex-col gap-3 rounded-xl bg-surface p-4">
+          {shown.map((room) => {
+            const open = room.status === "lobby";
+            return (
+            <li key={room.code} className={`flex flex-col gap-3 rounded-xl bg-surface p-4 ${open ? "" : "opacity-60"}`}>
               <div className="flex items-start justify-between gap-2">
                 <p className="min-w-0 truncate font-semibold" title={`${room.hostNickname}’s room`}>
                   {room.hostNickname}&rsquo;s room
                 </p>
                 <span className="shrink-0 text-xs text-muted tabular-nums">
-                  {room.playerCount}/{room.maxPlayers} players
+                  {open
+                    ? `${room.playerCount}/${room.maxPlayers} players`
+                    : `${room.playerCount} ${room.playerCount === 1 ? "player" : "players"}`}
                 </span>
               </div>
               <p className="text-xs leading-relaxed text-muted">
@@ -81,15 +86,27 @@ export function PublicRooms({ onCreatePublic }: { onCreatePublic: () => void }) 
                 <br />
                 {room.modes.map((m) => MODE_LABELS[m].name).join(", ")}
               </p>
-              <button
-                type="button"
-                onClick={() => router.push(`/room/${room.code}`)}
-                className="mt-auto rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-fg transition hover:brightness-110"
-              >
-                Join
-              </button>
+              {open ? (
+                <button
+                  type="button"
+                  onClick={() => router.push(`/room/${room.code}`)}
+                  className="mt-auto rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-fg transition hover:brightness-110"
+                >
+                  Join
+                </button>
+              ) : (
+                // Games in progress can't be joined, but stay visible so the room doesn't seem to vanish.
+                <p className="mt-auto rounded-lg border border-line px-3 py-2 text-center text-sm font-medium text-muted">
+                  {room.status === "finished"
+                    ? "Game over"
+                    : room.round === 0
+                      ? "Starting…"
+                      : `In game · Round ${room.round} of ${room.roundCount}`}
+                </p>
+              )}
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </Card>

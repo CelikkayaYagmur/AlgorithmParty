@@ -41,6 +41,11 @@ const round = (id: string, language: "python" | "cpp" = "python"): RoundQuestion
   return getModule(def.mode).prepare?.(q, seeded()) ?? q;
 };
 
+/** Runs the clock until the match is over (for checking the recap). */
+function finish(game: () => { phase: string }, clock: { advance(ms: number): void }) {
+  for (let i = 0; i < 50 && game().phase !== "finished"; i++) clock.advance(10 * 60_000);
+}
+
 /** A room with a host and one guest, on a fake clock. Number puzzles only, so answers are easy to look up. */
 function setup(settings: object = {}, opts: RoomManagerOptions = {}) {
   let now = 1_000_000;
@@ -227,15 +232,14 @@ describe("match flow", () => {
     assert.ok(!JSON.stringify(state()).includes('"correct"'), "nothing says whether the answer was right");
     assert.equal(game().phase, "question", "still waiting for the guest");
 
+    const round1 = game().question!.id;
     ok(rooms.submitAnswer(guest.playerId, 1, "-1"));
     assert.equal(game().phase, "reveal", "round ends early once everyone answered");
-    assert.equal(game().scores[host.playerId], 900, "points show up on the reveal");
-    const reveal = game().reveal!;
-    assert.equal(reveal.correctAnswer, QUESTION_BANK.find((q) => q.id === game().question!.id)!.variants.any!.answer);
-    assert.deepEqual(
-      reveal.results.map((r) => [r.answer !== null, r.correct, r.points]),
-      [[true, true, 900], [true, false, 0]],
-    );
+    assert.equal(game().scores[host.playerId], 900, "points show up when the round ends");
+    assert.deepEqual(game().roundPoints, { [host.playerId]: 900, [guest.playerId]: 0 });
+    const between = JSON.stringify(state());
+    assert.ok(!between.includes(byId(round1).explanation), "no explanation between rounds");
+    assert.ok(!between.includes('"correct"') && game().recap === null, "no answers between rounds");
 
     // Round 2: nobody answers; the timer ends it.
     clock.advance(TIMING.revealMs);
@@ -243,7 +247,7 @@ describe("match flow", () => {
     assert.equal(game().phase, "question");
     clock.advance(ROUND_MS);
     assert.equal(game().phase, "reveal");
-    assert.ok(game().reveal!.results.every((r) => r.answer === null && r.points === 0));
+    assert.deepEqual(game().roundPoints, { [host.playerId]: 0, [guest.playerId]: 0 });
 
     // Round 3, then the match ends.
     clock.advance(TIMING.revealMs);
@@ -252,8 +256,18 @@ describe("match flow", () => {
     clock.advance(TIMING.revealMs);
     assert.equal(game().phase, "finished");
     assert.equal(game().phaseEndsAt, null);
-    assert.ok(game().reveal, "last round's results stay visible on the final screen");
     assert.equal(state().status, "finished");
+    // Everything is revealed at the end, round by round.
+    const recap = game().recap!;
+    assert.deepEqual(recap.map((r) => r.round), [1, 2, 3]);
+    assert.equal(recap[0]!.question.id, round1);
+    assert.equal(recap[0]!.correctAnswer, byId(round1).variants.any!.answer);
+    assert.equal(recap[0]!.explanation, byId(round1).explanation);
+    assert.deepEqual(
+      recap[0]!.results.map((r) => [r.answer !== null, r.correct, r.points]),
+      [[true, true, 900], [true, false, 0]],
+    );
+    assert.ok(recap[1]!.results.every((r) => r.answer === null && r.points === 0), "round 2: nobody answered");
     assert.deepEqual(game().scores, { [host.playerId]: 900, [guest.playerId]: 0 });
 
     err(rooms.joinRoom(host.code, "Late"), "already started");
@@ -394,10 +408,12 @@ describe("classic race (code rounds)", () => {
     const g = ok(rooms.submitCode(guest.playerId, 1, "guest code"));
     rooms.applyJudgement(guest.playerId, 1, g.attempt, PASS);
     assert.equal(game().phase, "reveal");
-    const reveal = game().reveal!;
-    assert.deepEqual(reveal.winningCode, { playerId: host.playerId, code: "attempt two" });
-    assert.equal(reveal.correctAnswer, byId(game().question!.id).variants.cpp!.answer);
-    assert.deepEqual(reveal.results.map((r) => r.answer), ["solved (2 tries)", "solved (1 try)"]);
+    const id = game().question!.id;
+    finish(game, clock);
+    const recap = game().recap![0]!;
+    assert.deepEqual(recap.winningCode, { playerId: host.playerId, code: "attempt two" });
+    assert.equal(recap.correctAnswer, byId(id).variants.cpp!.answer);
+    assert.deepEqual(recap.results.map((r) => r.answer), ["solved (2 tries)", "solved (1 try)"]);
   });
 
   test("a result that arrives after time's up still counts if submitted in time", () => {
@@ -408,13 +424,15 @@ describe("classic race (code rounds)", () => {
     const a = ok(rooms.submitCode(host.playerId, 1, "last second"));
     clock.advance(1_000);
     assert.equal(game().phase, "reveal");
-    assert.equal(game().reveal!.results[0]!.answer, "judging…");
+    assert.equal(game().roundPoints![host.playerId], 0, "still being judged");
 
     clock.skip(500);
     const f = rooms.applyJudgement(host.playerId, 1, a.attempt, PASS)!;
     assert.equal(f.points, pointsFor(ROUND_MS - 1_000, ROUND_MS));
-    assert.equal(game().reveal!.results[0]!.answer, "solved (1 try)", "reveal updates live");
+    assert.equal(game().roundPoints![host.playerId], f.points, "round points update live");
     err(rooms.submitCode(host.playerId, 1, "too late"), "round is over");
+    finish(game, clock);
+    assert.equal(game().recap![0]!.results[0]!.answer, "solved (1 try)", "the recap includes the late result");
   });
 
   test("code rounds get at least the minimum round time", () => {
@@ -469,7 +487,7 @@ describe("beginner game modes", () => {
     assert.equal(best, "↓4 →5 ↓2 ←5");
     assert.ok(robotMaze.isCorrect(best, q));
     assert.equal(robotMaze.bonus!(best, q), MAZE_BONUS);
-    assert.match(robotMaze.describe!(best, q), /4 commands ⭐/);
+    assert.match(robotMaze.describe!(best, q), /4 commands, bonus/);
 
     const longer = parse([["D", 4], ["R", 5], ["D", 1], ["D", 1], ["L", 5]]);
     assert.ok(robotMaze.isCorrect(longer, q));
@@ -498,7 +516,7 @@ describe("beginner game modes", () => {
     assert.deepEqual(applySwaps([3, 1, 4, 2], [0, 2, 1]), [1, 2, 3, 4]);
     assert.ok(swapSort.isCorrect(best, q));
     assert.equal(swapSort.bonus!(best, q), SWAP_BONUS);
-    assert.equal(swapSort.describe!(best, q), "3 swaps ⭐");
+    assert.equal(swapSort.describe!(best, q), "3 swaps, bonus");
 
     const wasteful = swapSort.parseAnswer([0, 0, 0, 2, 1], q)!;
     assert.ok(swapSort.isCorrect(wasteful, q));
@@ -537,9 +555,11 @@ describe("beginner game modes", () => {
         }
     ok(rooms.submitAnswer(host.playerId, 1, swapsList));
     clock.advance(ROUND_MS);
-    const result = game().reveal!.results.find((r) => r.playerId === host.playerId)!;
+    assert.equal(game().roundPoints![host.playerId], pointsFor(0, ROUND_MS) + SWAP_BONUS);
+    finish(game, clock);
+    const result = game().recap![0]!.results.find((r) => r.playerId === host.playerId)!;
     assert.equal(result.points, pointsFor(0, ROUND_MS) + SWAP_BONUS);
-    assert.match(result.answer!, /⭐/);
+    assert.match(result.answer!, /bonus/);
   });
 });
 
@@ -566,18 +586,19 @@ describe("public rooms", () => {
     assert.equal(rooms.listPublic().find((r) => r.code === a.code)!.playerCount, 2);
 
     ok(rooms.startGame(b.playerId));
-    assert.deepEqual(rooms.listPublic().map((r) => r.code), [a.code], "started rooms drop off");
+    assert.deepEqual(rooms.listPublic().map((r) => [r.code, r.status]), [[a.code, "lobby"], [b.code, "playing"]],
+      "started games stay listed, after the joinable ones");
 
     // Everyone dropped (seats only held for reconnects): not worth joining.
     rooms.markDisconnected(a.playerId);
     const guest = [...(rooms.getState(a.code)!.players)].find((p) => p.nickname === "Cem")!;
     rooms.markDisconnected(guest.id);
-    assert.deepEqual(rooms.listPublic(), [], "abandoned rooms aren't listed");
+    assert.deepEqual(rooms.listPublic().map((r) => r.code), [b.code], "abandoned rooms aren't listed");
     ok(rooms.resume(a.code, a.token));
-    assert.equal(rooms.listPublic().length, 1, "back once someone reconnects");
+    assert.equal(rooms.listPublic().length, 2, "back once someone reconnects");
 
     ok(rooms.updateSettings(a.playerId, { visibility: "private" }));
-    assert.deepEqual(rooms.listPublic(), [], "made private: gone");
+    assert.deepEqual(rooms.listPublic().map((r) => r.code), [b.code], "made private: gone");
     err(rooms.updateSettings(a.playerId, { visibility: "secret" }), "visibility");
   });
 });

@@ -1,5 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { LeaveRoomIcon } from "@/components/LeaveRoomIcon";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { Logo } from "@/components/ui";
 import { RoomView } from "./RoomView";
 
@@ -10,6 +12,10 @@ export default function RoomPage() {
         <Link href="/">
           <Logo />
         </Link>
+        <div className="flex items-center gap-2">
+          <ThemeToggle />
+          <LeaveRoomIcon />
+        </div>
       </header>
       {/* The room code is only known at request time, so the room view streams in. */}
       <Suspense fallback={<p className="text-center text-muted">Loading room…</p>}>

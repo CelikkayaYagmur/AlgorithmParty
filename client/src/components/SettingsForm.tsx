@@ -24,7 +24,7 @@ export const MODE_LABELS: Record<Mode, { name: string; hint: string }> = {
   output_prediction: { name: "Output Prediction", hint: "What does this code print?" },
   numeric_puzzle: { name: "Number Puzzle", hint: "Solve it in your head" },
   algorithm_trace: { name: "Algorithm Trace", hint: "Order the steps" },
-  robot_maze: { name: "Robot Maze", hint: "Program a robot to the flag" },
+  robot_maze: { name: "Escape Maze", hint: "Guide the dot to the escape hole" },
   swap_sort: { name: "Swap Sort", hint: "Sort cards in the fewest swaps" },
   logic_puzzle: { name: "Logic Puzzle", hint: "Classic riddles" },
   classic_race: { name: "Classic Race", hint: "Write code: first correct program wins" },

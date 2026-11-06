@@ -6,6 +6,7 @@ import {
   type GameState,
   type JudgeFeedback,
   type Result,
+  type RecapRound,
   type RoundReveal,
 } from "../../shared/types.js";
 import type { JudgeOutcome, JudgeRequest } from "./judge/types.js";
@@ -27,7 +28,7 @@ export interface Timing {
 
 export const DEFAULT_TIMING: Timing = {
   countdownMs: 3_000,
-  revealMs: 8_000,
+  revealMs: 5_000,
   minCodeRoundMs: MIN_CODE_ROUND_MS,
 };
 
@@ -74,6 +75,8 @@ export class Match {
   private questionStartedAt = 0;
   private submissions = new Map<string, Submission>();
   private code = new Map<string, CodeEntry>();
+  /** Finished rounds, for the recap at the end. Holds the live maps, so late judge results still count. */
+  private history: { question: RoundQuestion; submissions: Map<string, Submission>; code: Map<string, CodeEntry> }[] = [];
   private scores = new Map<string, number>();
 
   constructor(
@@ -198,6 +201,7 @@ export class Match {
         this.setDeadline(now, this.timing.revealMs);
         break;
       case "reveal":
+        this.history.push({ question: this.current(), submissions: this.submissions, code: this.code });
         if (this.round < this.questions.length) {
           this.startQuestion(this.round + 1, now);
         } else {
@@ -213,7 +217,6 @@ export class Match {
 
   toState(playerIds: string[]): GameState {
     const showQuestion = this.phase === "question" || this.phase === "reveal";
-    const showReveal = this.phase === "reveal" || this.phase === "finished";
     const codeRound = this.round > 0 && this.isCodeRound();
     return {
       phase: this.phase,
@@ -228,19 +231,31 @@ export class Match {
           ? [...this.code].filter(([, e]) => e.solved).map(([id]) => id)
           : [...this.submissions.keys()],
       scores: Object.fromEntries(playerIds.map((id) => [id, this.visibleScore(id)])),
-      // Built on the fly so late judge results still show up on the reveal screen.
-      reveal: showReveal ? this.buildReveal(playerIds) : null,
+      // Points only between rounds; the answers come in the recap at the end.
+      roundPoints: this.phase === "reveal"
+        ? Object.fromEntries(playerIds.map((id) => [id, this.roundPoints(id)]))
+        : null,
+      recap: this.phase === "finished"
+        ? this.history.map((h, i): RecapRound => ({
+            round: i + 1,
+            question: toPublic(h.question),
+            ...this.buildReveal(h, playerIds),
+          }))
+        : null,
       progress: codeRound && showQuestion ? this.progress(playerIds) : null,
     };
   }
 
   /** False before the first question (round 0), when there is no current question. */
-  /** During a question, scores leave out this round's points until the reveal. */
+  /** Points earned in the current round (including code rounds). */
+  private roundPoints(playerId: string): number {
+    return (this.submissions.get(playerId)?.points ?? 0) + (this.code.get(playerId)?.points ?? 0);
+  }
+
+  /** During a question, scores leave out this round's points until the round ends. */
   private visibleScore(playerId: string): number {
     const total = this.scores.get(playerId) ?? 0;
-    if (this.phase !== "question") return total;
-    const thisRound = (this.submissions.get(playerId)?.points ?? 0) + (this.code.get(playerId)?.points ?? 0);
-    return total - thisRound;
+    return this.phase === "question" ? total - this.roundPoints(playerId) : total;
   }
 
   private isCodeRound(): boolean {
@@ -284,8 +299,9 @@ export class Match {
   private startQuestion(round: number, now: number) {
     this.phase = "question";
     this.round = round;
-    this.submissions.clear();
-    this.code.clear();
+    // New maps (not cleared): the old ones live on in the history for the recap.
+    this.submissions = new Map();
+    this.code = new Map();
     this.questionStartedAt = now;
     this.setDeadline(now, this.currentRoundMs());
   }
@@ -295,22 +311,25 @@ export class Match {
     this.phaseEndsAt = now + durationMs;
   }
 
-  private buildReveal(playerIds: string[]): RoundReveal {
-    const question = this.current();
+  private buildReveal(
+    round: { question: RoundQuestion; submissions: Map<string, Submission>; code: Map<string, CodeEntry> },
+    playerIds: string[],
+  ): RoundReveal {
+    const { question, submissions, code } = round;
     const base = {
       correctAnswer: getModule(question.def.mode).displayAnswer(question),
       explanation: question.def.explanation,
     };
-    if (this.isCodeRound()) {
+    if (isCodeMode(question.def.mode)) {
       const solvers = playerIds
-        .map((id) => [id, this.code.get(id)] as const)
+        .map((id) => [id, code.get(id)] as const)
         .filter(([, e]) => e?.solved)
         .sort(([, a], [, b]) => a!.solvedTimeMs! - b!.solvedTimeMs!);
       const winner = solvers[0];
       return {
         ...base,
         results: playerIds.map((playerId) => {
-          const e = this.code.get(playerId);
+          const e = code.get(playerId);
           const answer = !e || e.attempts === 0
             ? null
             : e.solved
@@ -327,7 +346,7 @@ export class Match {
     return {
       ...base,
       results: playerIds.map((playerId) => {
-        const s = this.submissions.get(playerId);
+        const s = submissions.get(playerId);
         return {
           playerId,
           answer: s ? (mod.describe?.(s.answer, question) ?? s.answer) : null,

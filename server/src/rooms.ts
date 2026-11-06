@@ -234,27 +234,26 @@ export class RoomManager {
   }
 
   /**
-   * Public rooms worth joining: in the lobby, not full, and with someone still
-   * connected (not just seats held for players who dropped). Newest first.
+   * Public rooms with someone still connected (not just seats held for players
+   * who dropped). Joinable rooms (lobby, not full) first, then games in
+   * progress; newest first within each.
    */
   listPublic(): PublicRoom[] {
+    const joinable = (r: Room) => r.status === "lobby" && r.players.size < MAX_PLAYERS;
     return [...this.rooms.values()]
-      .filter(
-        (r) =>
-          r.settings.visibility === "public" &&
-          r.status === "lobby" &&
-          r.players.size < MAX_PLAYERS &&
-          [...r.players.values()].some((p) => p.connected),
-      )
-      .sort((a, b) => b.createdAt - a.createdAt)
+      .filter((r) => r.settings.visibility === "public" && [...r.players.values()].some((p) => p.connected))
+      .filter((r) => r.status !== "lobby" || r.players.size < MAX_PLAYERS)
+      .sort((a, b) => Number(joinable(b)) - Number(joinable(a)) || b.createdAt - a.createdAt)
       .map((r) => ({
         code: r.code,
+        status: r.status,
+        round: r.game?.toState([]).round ?? 0,
         hostNickname: r.players.get(r.hostId)?.nickname ?? "?",
         playerCount: r.players.size,
         maxPlayers: MAX_PLAYERS,
         language: r.settings.language,
         difficulty: r.settings.difficulty,
-        roundCount: r.settings.roundCount,
+        roundCount: r.game?.toState([]).roundCount ?? r.settings.roundCount,
         modes: [...r.settings.modes],
       }));
   }

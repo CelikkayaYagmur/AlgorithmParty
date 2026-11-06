@@ -8,6 +8,7 @@ import {
   type RoomSettings,
 } from "@shared/types";
 import { PublicRooms } from "@/components/PublicRooms";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { SettingsForm } from "@/components/SettingsForm";
 import { Button, Card, ErrorText, Logo, TextInput } from "@/components/ui";
 import { useRoom } from "@/lib/room-context";
@@ -48,6 +49,9 @@ export default function Home() {
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-10 px-4 py-10 sm:py-16">
+      <div className="-mb-8 flex justify-end sm:-mb-14">
+        <ThemeToggle />
+      </div>
       <header className="flex flex-col items-center gap-3 text-center">
         <Logo />
         <h1 className="max-w-2xl text-3xl font-bold tracking-tight text-balance sm:text-5xl">

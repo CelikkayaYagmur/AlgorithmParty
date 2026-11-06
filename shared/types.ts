@@ -123,6 +123,12 @@ export interface RoundReveal {
   winningCode?: { playerId: string; code: string };
 }
 
+/** One round on the final screen: the question, its answer and everyone's answers. */
+export interface RecapRound extends RoundReveal {
+  round: number;
+  question: PublicQuestion;
+}
+
 /** What others see of a player's code round, without their code. */
 export interface CodeProgress {
   attempts: number;
@@ -172,8 +178,13 @@ export interface GameState {
   answered: string[];
   /** Total score per player id. */
   scores: Record<string, number>;
-  /** Set during "reveal", and kept for the last round when "finished". */
-  reveal: RoundReveal | null;
+  /**
+   * During "reveal" (the "Round over" screen): what each player earned this
+   * round. Answers stay secret until the match is over.
+   */
+  roundPoints: Record<string, number> | null;
+  /** When "finished": every round with its correct answer, explanation and everyone's answers. */
+  recap: RecapRound[] | null;
   /** Code rounds only: everyone's test progress. */
   progress: Record<string, CodeProgress> | null;
 }
@@ -194,9 +205,13 @@ export interface RoomState {
   serverTime: number;
 }
 
-/** A public room as listed on the main page (only rooms that can still be joined). */
+/** A public room as listed on the main page. */
 export interface PublicRoom {
   code: string;
+  /** "lobby" rooms can be joined; the others are shown as in progress. */
+  status: RoomStatus;
+  /** While playing: the current round (0 during the countdown) of `roundCount`. */
+  round: number;
   hostNickname: string;
   playerCount: number;
   maxPlayers: number;

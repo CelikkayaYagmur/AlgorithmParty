@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import type { CodeProgress, GameState, Player, RoomState } from "@shared/types";
+import type { CodeProgress, GameState, Player, RecapRound, RoomState } from "@shared/types";
 import { MODE_LABELS } from "@/components/SettingsForm";
+import { CheckIcon, CrossIcon } from "@/components/icons";
 import { Button, Card, ErrorText } from "@/components/ui";
 import { useRemainingMs } from "@/lib/clock";
 import { useRoom } from "@/lib/room-context";
@@ -12,7 +13,9 @@ import { CodeRound } from "./CodeRound";
 export function Game({ room }: { room: RoomState }) {
   const game = room.game!;
 
-  if (game.phase === "countdown") return <Countdown game={game} />;
+  if (game.phase === "countdown") {
+    return <Countdown game={game} />;
+  }
   if (game.phase === "finished") return <FinalStandings room={room} />;
 
   return (
@@ -27,11 +30,29 @@ export function Game({ room }: { room: RoomState }) {
             <QuestionCard key={game.round} game={game} />
           )
         ) : (
-          <RevealCard room={room} />
+          <RoundOverCard room={room} />
         )}
       </div>
       <Scoreboard room={room} />
     </div>
+  );
+}
+
+/** Between rounds: no answers yet (they're all revealed at the end), just your points. */
+function RoundOverCard({ room }: { room: RoomState }) {
+  const { myId } = useRoom();
+  const game = room.game!;
+  const mine = myId ? (game.roundPoints?.[myId] ?? 0) : 0;
+  const last = game.round === game.roundCount;
+
+  return (
+    <Card className="flex flex-col items-center gap-3 py-10 text-center">
+      <p className="text-sm font-semibold uppercase tracking-wider text-muted">Round {game.round} over</p>
+      <p className="text-4xl font-black tabular-nums">{mine > 0 ? `+${mine}` : "0"} points</p>
+      <p className="text-muted">
+        {last ? "That was the last round. Answers coming up!" : "All the answers are revealed at the end of the game."}
+      </p>
+    </Card>
   );
 }
 
@@ -104,7 +125,7 @@ function QuestionCard({ game }: { game: GameState }) {
       {answered ? (
         // Right or wrong is revealed when the round ends, for everyone at once.
         <div className="rounded-xl border border-steel/40 bg-steel/15 px-4 py-3 font-semibold text-foreground">
-          Answer locked in 🔒
+          Answer locked in
           <span className="ml-2 font-normal text-muted">Results when the round ends…</span>
         </div>
       ) : (
@@ -123,18 +144,25 @@ function CodeBlock({ code }: { code: string }) {
   );
 }
 
-function RevealCard({ room }: { room: RoomState }) {
-  const reveal = room.game!.reveal!;
-  const question = room.game!.question;
-  const isCode = question?.input.kind === "code";
+/** One round on the final screen: the question, its answer, the explanation and everyone's answers. */
+function RecapCard({ reveal, players }: { reveal: RecapRound; players: Player[] }) {
+  const question = reveal.question;
+  const isCode = question.input.kind === "code";
   const longAnswer = reveal.correctAnswer.length > 12;
-  const nickname = nicknames(room.players);
+  const nickname = nicknames(players);
   const results = [...reveal.results].sort(
     (a, b) => b.points - a.points || (a.timeMs ?? Infinity) - (b.timeMs ?? Infinity),
   );
 
   return (
     <Card className="flex flex-col gap-5">
+      <div className="flex flex-col gap-1">
+        <span className="text-xs font-semibold uppercase tracking-wider text-muted">
+          Round {reveal.round} · {MODE_LABELS[question.mode].name}
+        </span>
+        <h3 className="text-xl font-bold tracking-tight">{question.title}</h3>
+        <p className="leading-relaxed whitespace-pre-line text-muted">{question.prompt}</p>
+      </div>
       {isCode ? (
         <>
           {reveal.winningCode ? (
@@ -164,14 +192,19 @@ function RevealCard({ room }: { room: RoomState }) {
               {reveal.correctAnswer}
             </span>
           </div>
-          {question?.code && <CodeBlock code={question.code} />}
+          {question.code && <CodeBlock code={question.code} />}
         </>
       )}
-      <p className="rounded-xl bg-surface px-4 py-3 leading-relaxed">💡 {reveal.explanation}</p>
+      <p className="rounded-xl bg-surface px-4 py-3 leading-relaxed">
+        <span className="mr-2 text-xs font-semibold uppercase tracking-wider text-muted">Why</span>
+        {reveal.explanation}
+      </p>
       <ul className="flex flex-col gap-2">
         {results.map((r) => (
           <li key={r.playerId} className="flex items-center gap-3 rounded-xl border border-line px-3 py-2">
-            <span className={r.correct ? "text-success" : "text-danger"}>{r.correct ? "✓" : "✗"}</span>
+            <span className={r.correct ? "text-success" : "text-danger"} aria-label={r.correct ? "Correct" : "Wrong"}>
+              {r.correct ? <CheckIcon /> : <CrossIcon />}
+            </span>
             <span className="truncate font-medium">{nickname.get(r.playerId) ?? "Someone"}</span>
             <span className="truncate font-mono text-muted">{r.answer ?? "no answer"}</span>
             {r.timeMs !== null && (
@@ -188,7 +221,7 @@ function RevealCard({ room }: { room: RoomState }) {
 function Scoreboard({ room }: { room: RoomState }) {
   const { myId } = useRoom();
   const game = room.game!;
-  const gained = new Map(game.reveal?.results.map((r) => [r.playerId, r.points]));
+  const gained = new Map(Object.entries(game.roundPoints ?? {}));
 
   return (
     <Card className="flex h-fit flex-col gap-3">
@@ -208,8 +241,8 @@ function Scoreboard({ room }: { room: RoomState }) {
             ) : (
               game.phase === "question" &&
               game.answered.includes(player.id) && (
-                <span className="text-xs text-success" title="Answered">
-                  ✓
+                <span className="text-success" title="Answered">
+                  <CheckIcon className="size-3.5" />
                 </span>
               )
             )}
@@ -226,13 +259,13 @@ function Scoreboard({ room }: { room: RoomState }) {
   );
 }
 
-/** "3/5" tests, "judging…" or ✓ for a player in a code round; never their code. */
+/** "3/5" tests, "judging…" or a check mark for a player in a code round; never their code. */
 function CodeProgressBadge({ progress }: { progress: CodeProgress | undefined }) {
   if (!progress || progress.attempts === 0) return null;
   if (progress.solved) {
     return (
-      <span className="text-xs text-success" title="Solved">
-        ✓
+      <span className="text-success" title="Solved">
+        <CheckIcon className="size-3.5" />
       </span>
     );
   }
@@ -252,9 +285,9 @@ function FinalStandings({ room }: { room: RoomState }) {
   const [error, setError] = useState("");
   const isHost = room.players.some((p) => p.id === myId && p.isHost);
   const standings = ranked(room);
-  const medals = ["🥇", "🥈", "🥉"];
 
   return (
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
     <Card className="mx-auto flex w-full max-w-lg flex-col gap-6 text-center">
       <div>
         <p className="text-sm font-semibold uppercase tracking-wider text-muted">Final standings</p>
@@ -268,7 +301,7 @@ function FinalStandings({ room }: { room: RoomState }) {
               rank === 1 ? "bg-surface text-lg font-bold ring-2 ring-accent" : "bg-surface"
             }`}
           >
-            <span className="w-7 text-center">{medals[rank - 1] ?? rank}</span>
+            <span className="w-7 text-center font-black tabular-nums text-muted">{rank}</span>
             <span className="truncate">{player.nickname}</span>
             {player.id === myId && <span className="text-xs text-muted">you</span>}
             <span className="ml-auto font-semibold tabular-nums">{score}</span>
@@ -289,6 +322,16 @@ function FinalStandings({ room }: { room: RoomState }) {
         <p className="text-sm text-muted">Waiting for the host to start another match…</p>
       )}
     </Card>
+
+    {room.game!.recap && room.game!.recap.length > 0 && (
+      <section className="flex flex-col gap-4" aria-label="Answers">
+        <h2 className="text-center text-2xl font-bold tracking-tight">The answers</h2>
+        {room.game!.recap.map((r) => (
+          <RecapCard key={r.round} reveal={r} players={room.players} />
+        ))}
+      </section>
+    )}
+    </div>
   );
 }
 
