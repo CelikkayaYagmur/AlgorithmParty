@@ -11,9 +11,39 @@ import { saveNickname, useNickname } from "@/lib/nickname";
 export function RoomView() {
   const params = useParams<{ code: string }>();
   const code = params.code.toUpperCase();
-  const { room } = useRoom();
+  const { room, session, connected, restoring, replaced, reconnect } = useRoom();
 
-  return room?.code === code ? <Lobby room={room} /> : <JoinForm code={code} />;
+  if (room?.code === code) {
+    return (
+      <div className="flex flex-col gap-4">
+        {!connected && (
+          <p role="status" className="rounded-xl border border-line bg-surface px-4 py-3 text-center text-sm text-muted">
+            Connection lost. Reconnecting… your seat is held for a little while.
+          </p>
+        )}
+        <Lobby room={room} />
+      </div>
+    );
+  }
+  if (replaced) {
+    return (
+      <Card className="mx-auto flex w-full max-w-md flex-col gap-4 text-center">
+        <p className="text-lg font-semibold">This game is open in another tab</p>
+        <p className="text-sm text-muted">You can keep playing there, or join again here as a new player.</p>
+        <Button variant="ghost" onClick={reconnect}>
+          Join here instead
+        </Button>
+      </Card>
+    );
+  }
+  if (restoring && session?.code === code) {
+    return (
+      <p role="status" className="text-center text-muted">
+        {connected ? "Rejoining your room…" : "Reconnecting to the game server…"}
+      </p>
+    );
+  }
+  return <JoinForm code={code} />;
 }
 
 function JoinForm({ code }: { code: string }) {
@@ -123,13 +153,16 @@ function Lobby({ room }: { room: RoomState }) {
             {room.players.map((p) => (
               <li
                 key={p.id}
-                className="flex items-center gap-3 rounded-xl border border-line bg-surface px-3 py-2.5"
+                className={`flex items-center gap-3 rounded-xl border border-line bg-surface px-3 py-2.5 transition ${
+                  p.connected ? "" : "opacity-50"
+                }`}
               >
                 <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent/20 text-sm font-bold text-accent">
                   {p.nickname[0]?.toUpperCase()}
                 </span>
                 <span className="truncate font-medium">{p.nickname}</span>
                 <span className="ml-auto flex shrink-0 gap-1.5 text-xs">
+                  {!p.connected && <span className="text-muted">reconnecting…</span>}
                   {p.id === myId && <span className="text-muted">you</span>}
                   {p.isHost && (
                     <span className="rounded-md bg-accent/20 px-1.5 py-0.5 font-semibold text-accent">

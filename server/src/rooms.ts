@@ -1,3 +1,4 @@
+import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import {
   DEFAULT_SETTINGS,
   DIFFICULTIES,
@@ -6,6 +7,7 @@ import {
   MODES,
   NICKNAME_MAX_LENGTH,
   SETTINGS_LIMITS,
+  type JoinedRoom,
   type Player,
   type Result,
   type RoomSettings,
@@ -22,7 +24,14 @@ interface Room {
   settings: RoomSettings;
   hostId: string;
   // Insertion order = join order; used to pick the next host.
-  players: Map<string, { id: string; nickname: string }>;
+  players: Map<string, RoomPlayer>;
+}
+
+interface RoomPlayer {
+  id: string;
+  nickname: string;
+  token: string;
+  connected: boolean;
 }
 
 // No 0/O, 1/I/L so codes are easy to read aloud.
@@ -36,37 +45,28 @@ export class RoomManager {
   private rooms = new Map<string, Room>();
   private roomOfPlayer = new Map<string, string>();
 
-  createRoom(
-    playerId: string,
-    nickname: unknown,
-    settings: unknown = {},
-  ): Result<RoomState> {
-    if (this.roomOfPlayer.has(playerId)) return fail("You are already in a room");
-
+  createRoom(nickname: unknown, settings: unknown = {}): Result<JoinedRoom> {
     const name = validateNickname(nickname);
     if (!name.ok) return name;
 
     const merged = mergeSettings(DEFAULT_SETTINGS, settings);
     if (!merged.ok) return merged;
 
-    const code = this.generateCode();
+    const player = newPlayer(name.data);
     const room: Room = {
-      code,
+      code: this.generateCode(),
       status: "lobby",
       settings: merged.data,
-      hostId: playerId,
-      players: new Map([[playerId, { id: playerId, nickname: name.data }]]),
+      hostId: player.id,
+      players: new Map([[player.id, player]]),
     };
-    this.rooms.set(code, room);
-    this.roomOfPlayer.set(playerId, code);
-    return ok(toState(room));
+    this.rooms.set(room.code, room);
+    this.roomOfPlayer.set(player.id, room.code);
+    return ok(joined(room, player));
   }
 
-  joinRoom(playerId: string, code: unknown, nickname: unknown): Result<RoomState> {
-    if (this.roomOfPlayer.has(playerId)) return fail("You are already in a room");
-    if (typeof code !== "string") return fail("Invalid room code");
-
-    const room = this.rooms.get(code.trim().toUpperCase());
+  joinRoom(code: unknown, nickname: unknown): Result<JoinedRoom> {
+    const room = this.findRoom(code);
     if (!room) return fail("Room not found");
     if (room.status !== "lobby") return fail("Game already started");
     if (room.players.size >= MAX_PLAYERS) return fail("Room is full");
@@ -78,9 +78,34 @@ export class RoomManager {
     );
     if (taken) return fail("Nickname already taken in this room");
 
-    room.players.set(playerId, { id: playerId, nickname: name.data });
-    this.roomOfPlayer.set(playerId, room.code);
-    return ok(toState(room));
+    const player = newPlayer(name.data);
+    room.players.set(player.id, player);
+    this.roomOfPlayer.set(player.id, room.code);
+    return ok(joined(room, player));
+  }
+
+  /** Takes a seat back with the session token. Works in any room status. */
+  resume(code: unknown, token: unknown): Result<JoinedRoom> {
+    const room = this.findRoom(code);
+    if (!room || typeof token !== "string") return fail("Session expired");
+    const player = [...room.players.values()].find((p) => tokensMatch(p.token, token));
+    if (!player) return fail("Session expired");
+
+    player.connected = true;
+    return ok(joined(room, player));
+  }
+
+  /** Keeps the seat but marks the player offline. Returns the new state to broadcast. */
+  markDisconnected(playerId: string): RoomState | null {
+    const room = this.getRoomOf(playerId);
+    const player = room?.players.get(playerId);
+    if (!room || !player) return null;
+    player.connected = false;
+    return toState(room);
+  }
+
+  isConnected(playerId: string): boolean {
+    return this.getRoomOf(playerId)?.players.get(playerId)?.connected ?? false;
   }
 
   updateSettings(playerId: string, patch: unknown): Result<RoomState> {
@@ -118,14 +143,15 @@ export class RoomManager {
       return { code: room.code, state: null };
     }
     if (room.hostId === playerId) {
-      // Next player in join order becomes host.
-      room.hostId = room.players.keys().next().value!;
+      // Earliest-joined player who is online; anyone if all are offline.
+      const players = [...room.players.values()];
+      room.hostId = (players.find((p) => p.connected) ?? players[0]!).id;
     }
     return { code: room.code, state: toState(room) };
   }
 
-  getRoomCodeOf(playerId: string): string | undefined {
-    return this.roomOfPlayer.get(playerId);
+  private findRoom(code: unknown): Room | undefined {
+    return typeof code === "string" ? this.rooms.get(code.trim().toUpperCase()) : undefined;
   }
 
   private getRoomOf(playerId: string): Room | undefined {
@@ -144,10 +170,27 @@ export class RoomManager {
   }
 }
 
+function newPlayer(nickname: string): RoomPlayer {
+  return { id: randomUUID(), nickname, token: randomBytes(24).toString("base64url"), connected: true };
+}
+
+function tokensMatch(a: string, b: string): boolean {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+}
+
+function joined(room: Room, player: RoomPlayer): JoinedRoom {
+  return { state: toState(room), session: { code: room.code, playerId: player.id, token: player.token } };
+}
+
+// Never includes tokens: this goes to every player in the room.
 function toState(room: Room): RoomState {
   const players: Player[] = [...room.players.values()].map((p) => ({
-    ...p,
+    id: p.id,
+    nickname: p.nickname,
     isHost: p.id === room.hostId,
+    connected: p.connected,
   }));
   return { code: room.code, status: room.status, settings: { ...room.settings }, players };
 }

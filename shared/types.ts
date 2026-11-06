@@ -41,6 +41,8 @@ export interface Player {
   id: string;
   nickname: string;
   isHost: boolean;
+  // False while the player's seat is held during a reconnect grace period.
+  connected: boolean;
 }
 
 // What every client in the room receives on each change.
@@ -53,14 +55,31 @@ export interface RoomState {
 
 export type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 
+// Returned to a player when they enter a room. The token is secret to that
+// player and lets them take their seat back after a refresh or dropped connection.
+export interface Session {
+  code: string;
+  playerId: string;
+  token: string;
+}
+
+export interface JoinedRoom {
+  state: RoomState;
+  session: Session;
+}
+
 export interface ClientToServerEvents {
   "room:create": (
     payload: { nickname: string; settings?: Partial<RoomSettings> },
-    ack: (res: Result<RoomState>) => void,
+    ack: (res: Result<JoinedRoom>) => void,
   ) => void;
   "room:join": (
     payload: { code: string; nickname: string },
-    ack: (res: Result<RoomState>) => void,
+    ack: (res: Result<JoinedRoom>) => void,
+  ) => void;
+  "room:resume": (
+    payload: { code: string; token: string },
+    ack: (res: Result<JoinedRoom>) => void,
   ) => void;
   "room:updateSettings": (
     payload: Partial<RoomSettings>,
@@ -72,4 +91,6 @@ export interface ClientToServerEvents {
 
 export interface ServerToClientEvents {
   "room:state": (state: RoomState) => void;
+  // The same session was resumed from another tab; this connection is closed.
+  "session:replaced": () => void;
 }

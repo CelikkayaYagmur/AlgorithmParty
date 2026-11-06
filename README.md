@@ -24,6 +24,7 @@ Open http://localhost:3000, create a room, and open the invite link in another b
 | --- | --- | --- |
 | `PORT` | server | `4000` |
 | `CLIENT_ORIGIN` | server (CORS) | `http://localhost:3000` |
+| `RECONNECT_GRACE_MS` | server: how long a dropped player's seat is held | `30000` |
 | `NEXT_PUBLIC_SERVER_URL` | client | `http://localhost:4000` |
 
 ## Checks

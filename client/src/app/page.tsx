@@ -25,7 +25,7 @@ export default function Home() {
     setBusy(false);
     if (!res.ok) return setError(res.error);
     saveNickname(nickname.trim());
-    router.push(`/room/${res.data.code}`);
+    router.push(`/room/${res.data.state.code}`);
   }
 
   function handleJoin(e: React.FormEvent) {
