@@ -94,11 +94,7 @@ function QuestionCard({ game }: { game: GameState }) {
     <Card className="flex flex-col gap-5">
       <h2 className="text-2xl font-bold tracking-tight">{question.title}</h2>
       <p className="text-lg leading-relaxed whitespace-pre-line">{question.prompt}</p>
-      {question.code && (
-        <pre className="overflow-x-auto rounded-xl border border-line bg-background p-4 font-mono text-sm">
-          <code>{question.code}</code>
-        </pre>
-      )}
+      {question.code && <CodeBlock code={question.code} />}
 
       {answered ? (
         <div
@@ -125,8 +121,18 @@ function QuestionCard({ game }: { game: GameState }) {
   );
 }
 
+function CodeBlock({ code }: { code: string }) {
+  return (
+    <pre className="overflow-x-auto rounded-xl border border-line bg-background p-4 font-mono text-sm leading-relaxed">
+      <code>{code}</code>
+    </pre>
+  );
+}
+
 function RevealCard({ room }: { room: RoomState }) {
   const reveal = room.game!.reveal!;
+  const question = room.game!.question;
+  const longAnswer = reveal.correctAnswer.length > 12;
   const nickname = nicknames(room.players);
   const results = [...reveal.results].sort(
     (a, b) => b.points - a.points || (a.timeMs ?? Infinity) - (b.timeMs ?? Infinity),
@@ -136,8 +142,13 @@ function RevealCard({ room }: { room: RoomState }) {
     <Card className="flex flex-col gap-5">
       <div className="flex flex-col gap-1">
         <span className="text-xs font-semibold uppercase tracking-wider text-muted">Answer</span>
-        <span className="font-mono text-4xl font-black text-success">{reveal.correctAnswer}</span>
+        <span
+          className={`font-mono font-black break-words text-success ${longAnswer ? "text-2xl" : "text-4xl"}`}
+        >
+          {reveal.correctAnswer}
+        </span>
       </div>
+      {question?.code && <CodeBlock code={question.code} />}
       <p className="rounded-xl bg-surface px-4 py-3 leading-relaxed">💡 {reveal.explanation}</p>
       <ul className="flex flex-col gap-2">
         {results.map((r) => (

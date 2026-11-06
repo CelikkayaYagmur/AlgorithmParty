@@ -72,12 +72,12 @@ export class Match {
 
     const question = this.current();
     const mod = getModule(question.def.mode);
-    const answer = mod.parseAnswer(rawAnswer);
+    const answer = mod.parseAnswer(rawAnswer, question);
     // An unreadable answer doesn't use up the player's attempt.
     if (answer === null) return fail("That's not a valid answer");
 
     const timeMs = now - this.questionStartedAt;
-    const correct = mod.isCorrect(answer, question.variant.answer);
+    const correct = mod.isCorrect(answer, question);
     const points = correct ? pointsFor(timeMs, this.roundMs) : 0;
     this.submissions.set(playerId, { answer, correct, points, timeMs });
     this.scores.set(playerId, (this.scores.get(playerId) ?? 0) + points);
@@ -152,10 +152,10 @@ export class Match {
   }
 
   private buildReveal(playerIds: string[]): RoundReveal {
-    const { def, variant } = this.current();
+    const question = this.current();
     return {
-      correctAnswer: variant.answer,
-      explanation: def.explanation,
+      correctAnswer: getModule(question.def.mode).displayAnswer(question),
+      explanation: question.def.explanation,
       results: playerIds.map((playerId) => {
         const s = this.submissions.get(playerId);
         return {

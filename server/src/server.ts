@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { Server, type Socket } from "socket.io";
 import type { Timing } from "./game.js";
+import type { QuestionDef } from "./questions/types.js";
 import { RoomManager } from "./rooms.js";
 import type {
   ClientToServerEvents,
@@ -19,12 +20,15 @@ type GameServer = Server<ClientToServerEvents, ServerToClientEvents, {}, SocketD
 type GameSocket = Socket<ClientToServerEvents, ServerToClientEvents, {}, SocketData>;
 
 export interface GameServerOptions {
-  clientOrigin: string;
+  /** Allowed web origin(s) for the client. */
+  clientOrigin: string | string[] | RegExp;
   /** How long a disconnected player's seat is held before they are removed. */
   reconnectGraceMs?: number;
   timing?: Timing;
   /** Overrides every room's round time (tests only). */
   roundMsOverride?: number;
+  /** The question pool; defaults to the built-in bank. */
+  questions?: QuestionDef[];
 }
 
 const NOT_SEATED = { ok: false, error: "You are not in a room" } as const;
@@ -35,12 +39,14 @@ export function createGameServer({
   reconnectGraceMs = 30_000,
   timing,
   roundMsOverride,
+  questions,
 }: GameServerOptions) {
   const httpServer = createServer();
   const io: GameServer = new Server(httpServer, { cors: { origin: clientOrigin } });
   const rooms = new RoomManager({
     ...(timing && { timing }),
     ...(roundMsOverride !== undefined && { roundMsOverride }),
+    ...(questions && { questions }),
   });
 
   // The live connection for each seated player, and pending removals for offline ones.

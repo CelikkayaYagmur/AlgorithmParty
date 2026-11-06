@@ -5,7 +5,8 @@ const NUMBER = /^-?\d+(\.\d+)?$/;
 // "Number Puzzle": a single number, solved in your head.
 export const numericPuzzle: ModeModule = {
   mode: "numeric_puzzle",
-  input: { kind: "number" },
+
+  input: () => ({ kind: "number" }),
 
   parseAnswer(raw) {
     if (typeof raw !== "string" && typeof raw !== "number") return null;
@@ -15,7 +16,7 @@ export const numericPuzzle: ModeModule = {
     return String(Number(text));
   },
 
-  isCorrect(answer, expected) {
-    return Number(answer) === Number(expected);
-  },
+  isCorrect: (answer, q) => Number(answer) === Number(q.variant.answer),
+
+  displayAnswer: (q) => q.variant.answer,
 };

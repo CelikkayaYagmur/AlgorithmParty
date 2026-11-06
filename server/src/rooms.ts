@@ -16,7 +16,9 @@ import {
   type RoomStatus,
 } from "../../shared/types.js";
 import { DEFAULT_TIMING, Match, type Timing } from "./game.js";
+import { QUESTION_BANK } from "./questions/bank.js";
 import { pickQuestions } from "./questions/index.js";
+import type { QuestionDef } from "./questions/types.js";
 
 // In-memory room store. Pure logic, no sockets, so it is easy to test.
 // Later this state moves to Redis (see design doc).
@@ -50,6 +52,8 @@ export interface RoomManagerOptions {
   timing?: Timing;
   /** Overrides the room's round time (tests only). */
   roundMsOverride?: number;
+  /** The question pool; defaults to the built-in bank. */
+  questions?: QuestionDef[];
 }
 
 export class RoomManager {
@@ -58,11 +62,13 @@ export class RoomManager {
   private readonly now: () => number;
   private readonly timing: Timing;
   private readonly roundMsOverride: number | undefined;
+  private readonly questions: QuestionDef[];
 
   constructor(opts: RoomManagerOptions = {}) {
     this.now = opts.now ?? Date.now;
     this.timing = opts.timing ?? DEFAULT_TIMING;
     this.roundMsOverride = opts.roundMsOverride;
+    this.questions = opts.questions ?? QUESTION_BANK;
   }
 
   createRoom(nickname: unknown, settings: unknown = {}): Result<JoinedRoom> {
@@ -149,7 +155,11 @@ export class RoomManager {
     if (room.status !== "lobby") return fail("Game already started");
 
     const { language, difficulty, modes, roundCount, roundTimeSec } = room.settings;
-    const questions = pickQuestions({ language, difficulty, modes, count: roundCount });
+    const questions = pickQuestions(
+      { language, difficulty, modes, count: roundCount },
+      Math.random,
+      this.questions,
+    );
     if (questions.length === 0) {
       return fail("No questions for these settings yet. Try another difficulty or mode.");
     }

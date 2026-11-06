@@ -1,11 +1,18 @@
 import type { Difficulty, Language, Mode, PublicQuestion } from "../../../shared/types.js";
 import { QUESTION_BANK } from "./bank.js";
+import { algorithmTrace } from "./modules/algorithmTrace.js";
 import { numericPuzzle } from "./modules/numeric.js";
-import type { ModeModule, QuestionDef, QuestionVariant } from "./types.js";
+import { outputPrediction } from "./modules/outputPrediction.js";
+import { shuffle } from "./shuffle.js";
+import type { ModeModule, QuestionDef, QuestionVariant, RoundQuestion } from "./types.js";
 
-// Modes without a module yet are simply never picked.
+export type { RoundQuestion } from "./types.js";
+
+// Modes without a module are simply never picked.
 const MODULES: Partial<Record<Mode, ModeModule>> = {
   numeric_puzzle: numericPuzzle,
+  output_prediction: outputPrediction,
+  algorithm_trace: algorithmTrace,
 };
 
 export function getModule(mode: Mode): ModeModule {
@@ -14,24 +21,18 @@ export function getModule(mode: Mode): ModeModule {
   return mod;
 }
 
-/** A question resolved for one room's language. */
-export interface RoundQuestion {
-  def: QuestionDef;
-  variant: QuestionVariant;
-}
-
 export function variantFor(def: QuestionDef, language: Language): QuestionVariant | undefined {
   return def.variants[language] ?? def.variants.any;
 }
 
-export function toPublic({ def, variant }: RoundQuestion): PublicQuestion {
+export function toPublic(q: RoundQuestion): PublicQuestion {
   return {
-    id: def.id,
-    mode: def.mode,
-    title: def.title,
-    prompt: def.prompt,
-    ...(variant.code !== undefined && { code: variant.code }),
-    input: getModule(def.mode).input,
+    id: q.def.id,
+    mode: q.def.mode,
+    title: q.def.title,
+    prompt: q.def.prompt,
+    ...(q.variant.code !== undefined && { code: q.variant.code }),
+    input: getModule(q.def.mode).input(q),
   };
 }
 
@@ -60,14 +61,5 @@ export function pickQuestions(
       if (next && picked.length < opts.count) picked.push(next);
     }
   }
-  return picked;
-}
-
-function shuffle<T>(items: T[], random: () => number): T[] {
-  const a = [...items];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [a[i], a[j]] = [a[j]!, a[i]!];
-  }
-  return a;
+  return picked.map((q) => getModule(q.def.mode).prepare?.(q, random) ?? q);
 }

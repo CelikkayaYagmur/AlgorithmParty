@@ -50,7 +50,12 @@ export interface Player {
 export type GamePhase = "countdown" | "question" | "reveal" | "finished";
 
 /** How the player answers; each mode module on the client renders one of these. */
-export type AnswerInput = { kind: "number" };
+export type AnswerInput =
+  | { kind: "number" }
+  /** Pick one; the answer is the chosen option's text. */
+  | { kind: "choice"; options: string[] }
+  /** Put every item in order; the answer is the items as an array. */
+  | { kind: "order"; items: string[] };
 
 /** A question as players see it: never includes the answer. */
 export interface PublicQuestion {

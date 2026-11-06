@@ -1,0 +1,64 @@
+// Persistent data (design doc: "Veritabanı şeması"). Live room state stays in
+// memory (later Redis); only questions live here so far. Match results
+// (matches, rounds, submissions, votes) come next.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Mode {
+  output_prediction
+  numeric_puzzle
+  algorithm_trace
+}
+
+enum Difficulty {
+  beginner
+  intermediate
+  advanced
+}
+
+enum Language {
+  python
+  cpp
+}
+
+/// The concept of a question, shared by every language.
+model Question {
+  /// Stable slug (e.g. "num-gauss"), so re-seeding updates instead of duplicating.
+  id          String            @id
+  mode        Mode
+  difficulty  Difficulty
+  title       String
+  prompt      String
+  /// The "aha!" shown after the round.
+  explanation String
+  variants    QuestionVariant[]
+  createdAt   DateTime          @default(now()) @map("created_at")
+  updatedAt   DateTime          @updatedAt @map("updated_at")
+
+  @@index([difficulty, mode])
+  @@map("questions")
+}
+
+/// The language-specific part. A question is only in a room's pool if it has a
+/// variant for the room's language, or a language-independent one (language = null).
+model QuestionVariant {
+  id         Int       @id @default(autoincrement())
+  questionId String    @map("question_id")
+  question   Question  @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  /// null = the same for every language (number puzzles, traces).
+  language   Language?
+  code       String?
+  answer     String
+  /// Multiple-choice options (Output Prediction), including the answer.
+  options    String[]
+
+  @@unique([questionId, language])
+  @@map("question_variants")
+}

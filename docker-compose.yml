@@ -1,0 +1,21 @@
+# Local services. Start with: docker compose up -d
+# Redis and Judge0 join here in Weeks 4-5.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: algoparty
+      POSTGRES_PASSWORD: algoparty
+      POSTGRES_DB: algoparty
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U algoparty -d algoparty"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  postgres-data:

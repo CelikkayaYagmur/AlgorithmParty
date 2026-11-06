@@ -3,9 +3,13 @@ import { describe, test } from "node:test";
 import type { Result, RoomState } from "../../shared/types.js";
 import { pointsFor } from "../src/game.js";
 import { QUESTION_BANK } from "../src/questions/bank.js";
-import { pickQuestions } from "../src/questions/index.js";
+import { getModule, pickQuestions } from "../src/questions/index.js";
+import { algorithmTrace } from "../src/questions/modules/algorithmTrace.js";
 import { numericPuzzle } from "../src/questions/modules/numeric.js";
-import { RoomManager } from "../src/rooms.js";
+import { outputPrediction } from "../src/questions/modules/outputPrediction.js";
+import type { QuestionDef, RoundQuestion } from "../src/questions/types.js";
+import { RoomManager, type RoomManagerOptions } from "../src/rooms.js";
+import { DIFFICULTIES, LANGUAGES, MODES } from "../../shared/types.js";
 
 const TIMING = { countdownMs: 3_000, revealMs: 5_000 };
 const ROUND_MS = 10_000;
@@ -21,10 +25,23 @@ function err<T>(res: Result<T>, includes: string) {
 const answerOf = (state: RoomState) =>
   QUESTION_BANK.find((q) => q.id === state.game!.question!.id)!.variants.any!.answer;
 
-/** A room with a host and one guest, on a fake clock. */
-function setup(settings: object = { roundCount: 3 }) {
+/** Deterministic "random" for repeatable shuffles. */
+function seeded(seed = 42) {
+  return () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+}
+
+const byId = (id: string) => QUESTION_BANK.find((q) => q.id === id)!;
+const round = (id: string, language: "python" | "cpp" = "python"): RoundQuestion => {
+  const def = byId(id);
+  const q = { def, variant: def.variants[language] ?? def.variants.any! };
+  return getModule(def.mode).prepare?.(q, seeded()) ?? q;
+};
+
+/** A room with a host and one guest, on a fake clock. Number puzzles only, so answers are easy to look up. */
+function setup(settings: object = {}, opts: RoomManagerOptions = {}) {
   let now = 1_000_000;
-  const rooms = new RoomManager({ now: () => now, timing: TIMING, roundMsOverride: ROUND_MS });
+  const rooms = new RoomManager({ now: () => now, timing: TIMING, roundMsOverride: ROUND_MS, ...opts });
+  settings = { roundCount: 3, modes: ["numeric_puzzle"], ...settings };
   const host = ok(rooms.createRoom("Host", settings)).session;
   const guest = ok(rooms.joinRoom(host.code, "Guest")).session;
   const state = () => rooms.getState(host.code)!;
@@ -54,33 +71,122 @@ describe("scoring", () => {
 
 describe("number puzzle module", () => {
   test("normalizes and validates answers", () => {
-    assert.equal(numericPuzzle.parseAnswer("5,050"), "5050");
-    assert.equal(numericPuzzle.parseAnswer(" 5 050 "), "5050");
-    assert.equal(numericPuzzle.parseAnswer(45), "45");
-    assert.equal(numericPuzzle.parseAnswer("-3"), "-3");
-    assert.equal(numericPuzzle.parseAnswer("007"), "7");
+    const q = round("num-gauss");
+    assert.deepEqual(numericPuzzle.input(q), { kind: "number" });
+    assert.equal(numericPuzzle.parseAnswer("5,050", q), "5050");
+    assert.equal(numericPuzzle.parseAnswer(" 5 050 ", q), "5050");
+    assert.equal(numericPuzzle.parseAnswer(45, q), "45");
+    assert.equal(numericPuzzle.parseAnswer("-3", q), "-3");
+    assert.equal(numericPuzzle.parseAnswer("007", q), "7");
     for (const bad of ["", "abc", "1e9", "4 5x", null, {}, [1]]) {
-      assert.equal(numericPuzzle.parseAnswer(bad), null, `should reject ${JSON.stringify(bad)}`);
+      assert.equal(numericPuzzle.parseAnswer(bad, q), null, `should reject ${JSON.stringify(bad)}`);
     }
-    assert.ok(numericPuzzle.isCorrect("5050", "5050"));
-    assert.ok(!numericPuzzle.isCorrect("5051", "5050"));
+    assert.ok(numericPuzzle.isCorrect("5050", q));
+    assert.ok(!numericPuzzle.isCorrect("5051", q));
+  });
+});
+
+describe("output prediction module", () => {
+  test("offers the language's options shuffled, accepts only an offered option", () => {
+    const py = round("out-int-div", "python");
+    const cpp = round("out-int-div", "cpp");
+    assert.match(py.variant.code!, /print/);
+    assert.match(cpp.variant.code!, /cout/);
+
+    const input = outputPrediction.input(py);
+    assert.equal(input.kind, "choice");
+    assert.deepEqual([...(input as { options: string[] }).options].sort(), [...py.variant.options!].sort());
+
+    assert.equal(outputPrediction.parseAnswer("3 2", py), "3 2");
+    assert.equal(outputPrediction.parseAnswer("3.4 2", py), "3.4 2");
+    assert.equal(outputPrediction.parseAnswer("something else", py), null);
+    assert.equal(outputPrediction.parseAnswer(3, py), null);
+    assert.ok(outputPrediction.isCorrect("3 2", py));
+    assert.ok(!outputPrediction.isCorrect("3 3", py));
+  });
+});
+
+describe("algorithm trace module", () => {
+  test("items start shuffled; the answer must be a full permutation; order decides", () => {
+    const q = round("trace-bfs");
+    const input = algorithmTrace.input(q) as { kind: string; items: string[] };
+    assert.equal(input.kind, "order");
+    assert.notDeepEqual(input.items, ["A", "B", "D", "C", "E", "F"], "never starts solved");
+    assert.deepEqual([...input.items].sort(), ["A", "B", "C", "D", "E", "F"]);
+
+    const right = ["A", "B", "D", "C", "E", "F"];
+    assert.equal(algorithmTrace.parseAnswer(right, q), "A → B → D → C → E → F");
+    assert.ok(algorithmTrace.isCorrect(algorithmTrace.parseAnswer(right, q)!, q));
+    const wrong = algorithmTrace.parseAnswer(["A", "B", "C", "D", "E", "F"], q)!;
+    assert.ok(!algorithmTrace.isCorrect(wrong, q));
+    assert.equal(algorithmTrace.displayAnswer(q), "A → B → D → C → E → F");
+
+    for (const bad of [["A", "B"], ["A", "A", "D", "C", "E", "F"], ["A", "B", "D", "C", "E", "X"], "A,B", null]) {
+      assert.equal(algorithmTrace.parseAnswer(bad, q), null, `should reject ${JSON.stringify(bad)}`);
+    }
+  });
+});
+
+describe("question bank", () => {
+  test("every question is well-formed for its mode", () => {
+    assert.equal(new Set(QUESTION_BANK.map((q) => q.id)).size, QUESTION_BANK.length, "ids are unique");
+    for (const q of QUESTION_BANK) {
+      assert.doesNotThrow(() => getModule(q.mode), q.id);
+      if (q.mode === "output_prediction") {
+        for (const lang of LANGUAGES) {
+          const v = q.variants[lang];
+          assert.ok(v?.code, `${q.id} has ${lang} code`);
+          assert.equal(new Set(v.options).size, 4, `${q.id}/${lang} has 4 distinct options`);
+          assert.ok(v.options!.includes(v.answer), `${q.id}/${lang} options include the answer`);
+        }
+      } else {
+        assert.ok(q.variants.any, `${q.id} is language-independent`);
+      }
+      if (q.mode === "algorithm_trace") {
+        const items = q.variants.any!.answer.split(", ");
+        assert.equal(new Set(items).size, items.length, `${q.id} items are unique`);
+        assert.ok(items.length >= 4, `${q.id} has enough items to be interesting`);
+      }
+    }
+  });
+
+  test("each difficulty × language × mode has at least 2 questions", () => {
+    for (const difficulty of DIFFICULTIES) {
+      for (const language of LANGUAGES) {
+        for (const mode of MODES) {
+          const n = pickQuestions({ language, difficulty, modes: [mode], count: 99 }).length;
+          assert.ok(n >= 2, `${difficulty}/${language}/${mode} has only ${n}`);
+        }
+      }
+    }
   });
 });
 
 describe("question picking", () => {
   test("filters by difficulty, never repeats, and caps at what's available", () => {
     const picked = pickQuestions({ language: "cpp", difficulty: "advanced", modes: ["numeric_puzzle"], count: 50 });
-    const advanced = QUESTION_BANK.filter((q) => q.difficulty === "advanced");
+    const advanced = QUESTION_BANK.filter((q) => q.difficulty === "advanced" && q.mode === "numeric_puzzle");
     assert.equal(picked.length, advanced.length);
     assert.equal(new Set(picked.map((q) => q.def.id)).size, picked.length);
     assert.ok(picked.every((q) => q.def.difficulty === "advanced"));
   });
 
-  test("modes without a module yet are skipped", () => {
-    assert.deepEqual(
-      pickQuestions({ language: "python", difficulty: "beginner", modes: ["output_prediction"], count: 5 }),
-      [],
-    );
+  test("alternates modes so back-to-back rounds differ", () => {
+    for (let seed = 1; seed < 20; seed++) {
+      const picked = pickQuestions(
+        { language: "python", difficulty: "beginner", modes: [...MODES], count: 6 },
+        seeded(seed),
+      );
+      assert.equal(picked.length, 6);
+      for (let i = 1; i < picked.length; i++) {
+        assert.notEqual(picked[i]!.def.mode, picked[i - 1]!.def.mode, `seed ${seed}, round ${i + 1}`);
+      }
+    }
+  });
+
+  test("uses the room language's variant", () => {
+    const picked = pickQuestions({ language: "cpp", difficulty: "advanced", modes: ["output_prediction"], count: 9 });
+    assert.ok(picked.length > 0 && picked.every((q) => q.variant.code?.includes("cout")));
   });
 });
 
@@ -176,7 +282,8 @@ describe("match flow", () => {
   });
 
   test("can't start without questions for the settings", () => {
-    const { rooms, host, state } = setup({ modes: ["algorithm_trace"] });
+    const onlyAdvanced: QuestionDef[] = QUESTION_BANK.filter((q) => q.difficulty === "advanced");
+    const { rooms, host, state } = setup({ difficulty: "beginner" }, { questions: onlyAdvanced });
     err(rooms.startGame(host.playerId), "no questions");
     assert.equal(state().status, "lobby");
   });
@@ -184,6 +291,9 @@ describe("match flow", () => {
   test("short pool: the match uses as many rounds as there are questions", () => {
     const { rooms, host, game } = setup({ roundCount: 8, difficulty: "advanced" });
     ok(rooms.startGame(host.playerId));
-    assert.equal(game().roundCount, QUESTION_BANK.filter((q) => q.difficulty === "advanced").length);
+    assert.equal(
+      game().roundCount,
+      QUESTION_BANK.filter((q) => q.difficulty === "advanced" && q.mode === "numeric_puzzle").length,
+    );
   });
 });
