@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 
-// The darker beige band at the bottom of every page: a labyrinth, freshly
+// The band at the bottom of every page: a labyrinth, freshly
 // generated to fit the screen, with robots roaming through it and chasing each
 // other. When two robots run into each other they bounce back, and the square
-// where they hit flashes.
+// where they hit shows a small burst. Drawn as pixel-art tiles.
 // Wherever the page has free space above the band, it rises like mountains; it
 // measures the cards on the page and stays clear of them, so the shape follows
 // each page's real layout (never a mirror image).
@@ -15,7 +15,7 @@ import { useEffect, useRef, useState } from "react";
 const BASE_ROWS = 7; // the band's height under the content (odd: walls and corridors alternate)
 const PEAK_ROWS = 8; // how far the mountains can rise above the base (even, so the total stays odd)
 const ROWS = BASE_ROWS + PEAK_ROWS;
-const CELL_PX = 28;
+const CELL_PX = 28; // 7 art pixels of 4 screen pixels
 const CLEARANCE_PX = 48; // mountains stay this far from any card or text
 /** What the mountains must stay clear of. */
 const OBSTACLES = "main section, main header, main h1, main p";
@@ -26,7 +26,7 @@ const LOOP_CHANCE = 0.25; // extra openings so robots have loops to meet in
 const CHASE_CHANCE = 0.6; // at a junction, how often a robot heads for the nearest other robot
 // One colour per robot (its body and its trail), so each is easy to follow.
 // Warm and distinct so they stand out against the steel-blue walls. No red.
-const COLORS = ["#2b6f9c", "#d9a521", "#e08a3c", "#a8743a", "#5f8a6a", "#7d4f8c", "#1f7a75", "#3d3d3d"];
+const COLORS = ["#2b6f9c", "#d9a521", "#e08a3c", "#a8743a", "#5f8a6a", "#7d4f8c", "#1f7a75", "#7b8a94"];
 
 type Dir = [number, number];
 const DIRS: Dir[] = [[-1, 0], [1, 0], [0, -1], [0, 1]];
@@ -225,12 +225,36 @@ function step(w: World): World {
   return { ...w, robots, bumps };
 }
 
+// "#" is the sprite's colour, "o" a highlight, "x" a shadow.
+const DOT = [".......", "..###..", ".#oo##.", ".#o###.", ".####x.", "..#xx..", "......."];
+const BURST = ["#..#..#", ".#...#.", ".......", "#.....#", ".......", ".#...#.", "#..#..#"];
+
+/** A tile-sized pixel drawing. */
+function Sprite({ rows, color }: { rows: string[]; color: string }) {
+  return (
+    <svg viewBox="0 0 7 7" className="absolute inset-0 size-full" shapeRendering="crispEdges">
+      {rows.flatMap((row, y) =>
+        [...row].map((p, x) => {
+          if (p === ".") return null;
+          const at = { x, y, width: 1, height: 1 };
+          return (
+            <g key={`${x},${y}`}>
+              <rect {...at} fill={color} />
+              {p !== "#" && <rect {...at} fill={p === "o" ? "#fff" : "#000"} opacity={p === "o" ? 0.5 : 0.25} />}
+            </g>
+          );
+        }),
+      )}
+    </svg>
+  );
+}
+
 export function MazeFooter() {
   const ref = useRef<HTMLDivElement>(null);
   // The random parts of the skyline, kept per width so re-measuring doesn't reshuffle them.
   const ridge = useRef<{ cols: number; heights: number[]; rough: number[] } | null>(null);
   const [world, setWorld] = useState<World | null>(null);
-  const [cellPx, setCellPx] = useState(CELL_PX);
+  const [left, setLeft] = useState(0);
 
   // Fit the band to the page: re-measure when the window or the page content
   // changes size, and carve a new labyrinth only if the skyline changed.
@@ -242,19 +266,21 @@ export function MazeFooter() {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const box = el.getBoundingClientRect();
-        let cols = Math.max(9, Math.floor(box.width / CELL_PX));
-        if (cols % 2 === 0) cols--;
-        const cell = box.width / cols;
+        // Whole-size tiles keep the pixels crisp, so the maze is a little wider
+        // than the screen and centred; the edges are cut off.
+        let cols = Math.max(9, Math.ceil(box.width / CELL_PX));
+        if (cols % 2 === 0) cols++;
+        const offset = Math.floor((box.width - cols * CELL_PX) / 2);
         if (ridge.current?.cols !== cols) {
           ridge.current = { cols, heights: makeRidge(cols), rough: Array.from({ length: cols }, () => Math.floor(Math.random() * 3)) };
         }
         const { heights: peaks, rough } = ridge.current;
-        const baseTop = box.top + scrollY + PEAK_ROWS * cell;
-        const room = ceilings(cols, box.left, cell, baseTop);
+        const baseTop = box.top + scrollY + PEAK_ROWS * CELL_PX;
+        const room = ceilings(cols, box.left + offset, CELL_PX, baseTop);
         // Where a card limits a peak, rough up its top (0–2 rows) so it doesn't end in a flat roof.
         const limited = peaks.map((h, c) => (h > room[c]! ? Math.max(0, room[c]! - rough[c]!) : h));
         const heights = alignToGrid(smoothSlopes(limited)).map((h) => BASE_ROWS + h);
-        setCellPx(cell);
+        setLeft(offset);
         setWorld((w) => (w?.cols === cols && w.shape === heights.join() ? w : createWorld(cols, heights)));
       });
     };
@@ -295,38 +321,30 @@ export function MazeFooter() {
     // from there into the empty margins (negative margin), behind nothing clickable.
     <footer
       aria-hidden
-      className="pointer-events-none w-full"
-      style={{ marginTop: `calc(6rem - ${PEAK_ROWS * cellPx}px)` }}
+      className="pointer-events-none w-full overflow-hidden"
+      style={{ marginTop: `calc(6rem - ${PEAK_ROWS * CELL_PX}px)` }}
     >
       <div ref={ref}>
         {world ? (
-          <div className="grid" style={{ gridTemplateColumns: `repeat(${world.cols}, minmax(0, 1fr))` }}>
+          <div
+            className="grid"
+            style={{ marginLeft: left, width: world.cols * CELL_PX, gridTemplateColumns: `repeat(${world.cols}, ${CELL_PX}px)` }}
+          >
             {world.walls.flatMap((row, r) =>
               row.map((wall, c) => {
                 const k = key(r, c);
-                if (!world.inside[r]![c]) return <div key={k} className="aspect-square" />;
+                if (!world.inside[r]![c]) return <div key={k} className="size-7" />;
+                if (wall) return <div key={k} className="maze-brick size-7" />;
                 const robot = robotAt.get(k);
                 const trail = trailAt.get(k);
                 return (
-                  <div key={k} className="aspect-square bg-background-deep p-0.5">
-                    <div
-                      className={`grid size-full place-items-center rounded-sm text-xs transition-colors duration-200 ${
-                        wall ? "bg-steel" : bumpAt.has(k) ? "animate-pulse bg-[#d9a521]/70" : "bg-maze-path"
-                      }`}
-                      // The trail tints the road in its robot's colour.
-                      style={
-                        trail !== undefined && !wall && !bumpAt.has(k)
-                          ? { backgroundImage: `linear-gradient(${COLORS[trail % COLORS.length]}66, ${COLORS[trail % COLORS.length]}66)` }
-                          : undefined
-                      }
-                    >
-                      {robot !== undefined ? (
-                        <span
-                          className="size-[80%] rounded-full shadow-sm ring-2 ring-cream"
-                          style={{ backgroundColor: COLORS[robot % COLORS.length] }}
-                        />
-                      ) : null}
-                    </div>
+                  <div key={k} className="maze-road relative size-7">
+                    {/* The trail tints the road in its robot's colour. */}
+                    {trail !== undefined && (
+                      <div className="absolute inset-0 opacity-40" style={{ backgroundColor: COLORS[trail % COLORS.length] }} />
+                    )}
+                    {bumpAt.has(k) && <Sprite rows={BURST} color="#d9a521" />}
+                    {robot !== undefined && <Sprite rows={DOT} color={COLORS[robot % COLORS.length]!} />}
                   </div>
                 );
               }),

@@ -29,7 +29,7 @@ export function PublicRooms({ onCreatePublic }: { onCreatePublic: () => void }) 
           <h2 className="text-xl font-semibold">
             Public rooms{" "}
             {openCount > 0 && (
-              <span className="ml-1 rounded-full bg-accent px-2 py-0.5 align-middle text-xs font-semibold text-accent-fg">
+              <span className="ml-1 bg-accent px-2 py-0.5 align-middle text-xs font-semibold text-accent-fg">
                 {openCount} open
               </span>
             )}
@@ -132,7 +132,7 @@ function Filter<T extends string>({
           type="button"
           onClick={() => onChange(opt)}
           aria-pressed={opt === value}
-          className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
+          className={`px-2.5 py-1 text-xs font-medium transition ${
             opt === value ? "bg-accent text-accent-fg" : "bg-surface text-muted hover:text-foreground"
           }`}
         >

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ExitIcon } from "@/components/icons";
 import { useRoom } from "@/lib/room-context";
 
 /**
@@ -38,18 +39,13 @@ export function LeaveRoomIcon() {
           leaveRoom();
           router.push("/");
         }}
-        className={`grid size-10 place-items-center rounded-full border transition ${
+        className={`grid size-10 place-items-center border transition ${
           confirming
             ? "border-accent bg-accent text-accent-fg"
             : "border-line bg-card text-muted hover:border-accent hover:text-foreground"
         }`}
       >
-        {/* Door with an arrow pointing out */}
-        <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-          <path d="M16 17l5-5-5-5" />
-          <path d="M21 12H9" />
-        </svg>
+        <ExitIcon />
       </button>
     </div>
   );

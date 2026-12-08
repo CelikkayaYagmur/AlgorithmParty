@@ -48,7 +48,7 @@ function RoundOverCard({ room }: { room: RoomState }) {
   return (
     <Card className="flex flex-col items-center gap-3 py-10 text-center">
       <p className="text-sm font-semibold uppercase tracking-wider text-muted">Round {game.round} over</p>
-      <p className="text-4xl font-black tabular-nums">{mine > 0 ? `+${mine}` : "0"} points</p>
+      <p className="font-pixel text-4xl font-black tabular-nums">{mine > 0 ? `+${mine}` : "0"} points</p>
       <p className="text-muted">
         {last ? "That was the last round. Answers coming up!" : "All the answers are revealed at the end of the game."}
       </p>
@@ -61,7 +61,7 @@ function Countdown({ game }: { game: GameState }) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-4 py-20 text-center">
       <p className="text-muted">Get ready: {game.roundCount} rounds</p>
-      <p className="text-8xl font-black tabular-nums text-accent">{Math.max(Math.ceil(remaining / 1000), 1)}</p>
+      <p className="font-pixel text-8xl font-black tabular-nums text-accent">{Math.max(Math.ceil(remaining / 1000), 1)}</p>
     </div>
   );
 }
@@ -86,9 +86,9 @@ function RoundHeader({ game }: { game: GameState }) {
           {isQuestion ? `${seconds}s` : `Next in ${seconds}s`}
         </span>
       </div>
-      <div className="h-2 overflow-hidden rounded-full bg-surface">
+      <div className="h-2 overflow-hidden bg-surface">
         <div
-          className={`h-full rounded-full transition-[width] duration-100 ease-linear ${
+          className={`h-full transition-[width] duration-100 ease-linear ${
             urgent ? "bg-danger" : isQuestion ? "bg-accent" : "bg-muted/40"
           }`}
           style={{ width: `${fraction * 100}%` }}
@@ -272,7 +272,7 @@ function CodeProgressBadge({ progress }: { progress: CodeProgress | undefined })
   if (progress.judging) return <span className="text-xs text-muted">judging…</span>;
   return (
     <span className="flex items-center gap-1.5 text-xs text-muted" title={`${progress.passed} of ${progress.total} tests`}>
-      <span className="h-1.5 w-10 overflow-hidden rounded-full bg-background">
+      <span className="h-1.5 w-10 overflow-hidden bg-background">
         <span className="block h-full bg-accent" style={{ width: `${(progress.passed / Math.max(progress.total, 1)) * 100}%` }} />
       </span>
       {progress.passed}/{progress.total}
@@ -291,7 +291,7 @@ function FinalStandings({ room }: { room: RoomState }) {
     <Card className="mx-auto flex w-full max-w-lg flex-col gap-6 text-center">
       <div>
         <p className="text-sm font-semibold uppercase tracking-wider text-muted">Final standings</p>
-        <p className="mt-2 text-3xl font-black">{standings[0]?.player.nickname} wins!</p>
+        <p className="mt-2 font-pixel text-3xl font-black">{standings[0]?.player.nickname} wins!</p>
       </div>
       <ol className="flex flex-col gap-2 text-left">
         {standings.map(({ player, score, rank }) => (

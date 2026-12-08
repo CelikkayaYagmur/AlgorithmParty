@@ -28,7 +28,7 @@ export function SwapAnswer({ question, disabled, onSubmit }: AnswerProps) {
                 disabled={disabled}
                 onClick={() => setSwaps((s) => [...s, i])}
                 aria-label={`Swap card ${i + 1} and ${i + 2}`}
-                className="rounded-full border border-line bg-surface px-1.5 py-1 text-sm text-muted transition hover:border-accent hover:text-foreground disabled:opacity-50"
+                className="border border-line bg-surface px-1.5 py-1 text-sm text-muted transition hover:border-accent hover:text-foreground disabled:opacity-50"
               >
                 ⇄
               </button>

@@ -37,30 +37,40 @@ function trace(grid: string[], program: MazeCommand[]) {
 function Dot({ escaped = false }: { escaped?: boolean }) {
   return (
     <span
-      className={`block rounded-full bg-foreground shadow-md ring-2 ring-background transition-all duration-300 ${
+      className={`pixel-dot block bg-foreground transition-all duration-300 ${
         escaped ? "size-[45%] opacity-70" : "size-[70%]"
       }`}
     />
   );
 }
 
-/** The exit: a jagged black hole broken into the floor, with a few thin cracks. */
+// "#" is the hole, "x" its darkest part, "c" a crack in the floor.
+const HOLE = [
+  "c.........c.",
+  ".c..###..c..",
+  "..########..",
+  "..##xxx###..",
+  ".##xxxxxx##.",
+  ".##xxxxxxx##",
+  "###xxxxxxx#.",
+  ".##xxxxxx##.",
+  "..##xxxx##..",
+  "..########cc",
+  ".c..####....",
+  "cc.......c..",
+];
+const HOLE_COLORS: Record<string, string> = { "#": "#2b2b2b", x: "#000", c: "#6b6b6b" };
+
+/** The exit: a jagged black hole broken into the floor, with a few cracks. */
 function EscapeHole({ children }: { children?: React.ReactNode }) {
   return (
     <span className="relative grid size-full place-items-center">
-      <svg viewBox="0 0 40 40" className="absolute inset-0 size-full" aria-hidden>
-        {/* Thin, branching cracks in the floor around the hole */}
-        <g stroke="#3b3b3b" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" fill="none" opacity="0.75">
-          <path d="M31 9 L35 6 L38 6 M35 6 L36 2" />
-          <path d="M33 30 L36 34 L39 35" />
-          <path d="M7 31 L4 34 M5 33 L2 32" />
-        </g>
-        {/* The hole: an irregular opening, darkest in the middle */}
-        <path
-          d="M19 4 L24 7 L30 6 L33 12 L36 17 L33 22 L35 28 L29 32 L24 36 L18 33 L12 35 L8 29 L4 24 L7 18 L5 12 L11 8 Z"
-          fill="#111"
-        />
-        <path d="M19 10 L25 12 L29 18 L27 25 L21 29 L14 27 L11 21 L13 14 Z" fill="#000" />
+      <svg viewBox="0 0 12 12" className="absolute inset-0 size-full" shapeRendering="crispEdges" aria-hidden>
+        {HOLE.flatMap((row, y) =>
+          [...row].map((c, x) =>
+            c === "." ? null : <rect key={`${x},${y}`} x={x} y={y} width="1" height="1" fill={HOLE_COLORS[c]} />,
+          ),
+        )}
       </svg>
       <span className="relative grid size-full place-items-center">{children}</span>
     </span>

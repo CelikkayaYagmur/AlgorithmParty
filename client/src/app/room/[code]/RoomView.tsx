@@ -129,7 +129,7 @@ function Lobby({ room }: { room: RoomState }) {
           <span className="text-xs font-semibold uppercase tracking-wider text-muted">
             Room code
           </span>
-          <span className="font-mono text-5xl font-black tracking-[0.25em] sm:text-6xl">
+          <span className="font-mono text-5xl font-bold tracking-[0.25em] sm:text-6xl">
             {room.code}
           </span>
           <Button variant="ghost" onClick={copyLink} className="py-2 text-sm">
@@ -149,7 +149,7 @@ function Lobby({ room }: { room: RoomState }) {
                   p.connected ? "" : "opacity-50"
                 }`}
               >
-                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-sm font-bold text-accent-fg">
+                <span className="grid size-8 shrink-0 place-items-center bg-accent text-sm font-bold text-accent-fg">
                   {p.nickname[0]?.toUpperCase()}
                 </span>
                 <span className="truncate font-medium">{p.nickname}</span>

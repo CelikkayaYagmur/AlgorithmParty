@@ -10,7 +10,7 @@ export function Card({
   id?: string;
 }) {
   return (
-    <section id={id} data-card className={`rounded-2xl border border-line bg-card p-6 shadow-xl shadow-navy/10 ${className}`}>
+    <section id={id} data-card className={`pixel-frame bg-card p-6 ${className}`}>
       {children}
     </section>
   );
@@ -23,12 +23,12 @@ export function Button({
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" }) {
   const styles =
     variant === "primary"
-      ? "bg-accent text-accent-fg hover:brightness-110 shadow-lg shadow-accent/25"
-      : "border border-line text-muted hover:text-foreground hover:border-foreground/30";
+      ? "pixel-button bg-accent text-accent-fg enabled:hover:brightness-125"
+      : "pixel-button-ghost bg-surface text-muted enabled:hover:text-foreground";
   return (
     <button
       {...props}
-      className={`rounded-xl px-5 py-3 font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${styles} ${className}`}
+      className={`px-5 py-3 font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${styles} ${className}`}
     />
   );
 }
@@ -53,7 +53,7 @@ export function ErrorText({ children }: { children: React.ReactNode }) {
 
 export function Logo() {
   return (
-    <span className="text-xl font-black tracking-tight">
+    <span className="font-pixel text-2xl font-bold">
       Algorithm<span className="text-accent">Party</span>
     </span>
   );

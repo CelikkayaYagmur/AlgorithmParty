@@ -10,7 +10,7 @@ import {
 import { PublicRooms } from "@/components/PublicRooms";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { SettingsForm } from "@/components/SettingsForm";
-import { Button, Card, ErrorText, Logo, TextInput } from "@/components/ui";
+import { Button, Card, ErrorText, TextInput } from "@/components/ui";
 import { useRoom } from "@/lib/room-context";
 import { saveNickname, useNickname } from "@/lib/nickname";
 
@@ -52,12 +52,14 @@ export default function Home() {
       <div className="-mb-8 flex justify-end sm:-mb-14">
         <ThemeToggle />
       </div>
-      <header className="flex flex-col items-center gap-3 text-center">
-        <Logo />
-        <h1 className="max-w-2xl text-3xl font-bold tracking-tight text-balance sm:text-5xl">
-          Algorithm puzzles, party style.
+      <header className="flex flex-col items-center gap-4 text-center">
+        <h1 className="pixel-title text-[2.6rem] leading-none font-bold sm:text-7xl">
+          Algorithm
+          <br />
+          Party
         </h1>
-        <p className="max-w-xl text-muted text-balance">
+        <p className="font-pixel text-xl text-balance sm:text-2xl">Algorithm puzzles, party style.</p>
+        <p className="max-w-lg text-sm text-muted text-balance">
           Short rounds, quick “aha!” moments, and a live leaderboard. No coding
           required to play.
         </p>

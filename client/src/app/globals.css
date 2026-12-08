@@ -11,8 +11,6 @@
   --steel: #669bbc;
 
   --background: var(--cream);
-  /* the second, darker beige: the band at the bottom of every page */
-  --background-deep: #efe2c4;
   /* steel blue lightened (25% steel, 75% white) */
   --card: #d9e6ee;
   /* cream inputs and buttons inside the blue cards */
@@ -27,9 +25,12 @@
   --danger: #1d5a82;
   /* mazes and the third answer button */
   --maze-wall: var(--navy);
-  --maze-path: rgb(253 240 213 / 0.7);
   --maze-trail: rgb(102 155 188 / 0.5);
   --choice-3: #1d5a82;
+  /* pixel art: card outlines, clouds */
+  --frame: var(--navy);
+  --cloud: #d9e6ee;
+  --cloud-shade: #b4cadb;
   color-scheme: light;
 }
 
@@ -38,7 +39,6 @@
 :root[data-theme="dark"] {
   /* near-black navy; the cards and maze band keep their own shades */
   --background: #00141f;
-  --background-deep: #00243a;
   --card: #0b3d5c;
   --surface: #134a6b;
   --line: #2a5f80;
@@ -49,10 +49,11 @@
   --success: #8fdcb0;
   --danger: #f2c48d;
   --maze-wall: var(--steel);
-  /* the bottom maze's roads stay beige in dark mode too */
-  --maze-path: rgb(253 240 213 / 0.85);
   --maze-trail: rgb(253 240 213 / 0.3);
   --choice-3: #8fb8d8;
+  --frame: var(--steel);
+  --cloud: #123f5a;
+  --cloud-shade: #0b3048;
   color-scheme: dark;
 }
 
@@ -78,9 +79,7 @@
 
 @theme inline {
   --color-background: var(--background);
-  --color-background-deep: var(--background-deep);
   --color-maze-wall: var(--maze-wall);
-  --color-maze-path: var(--maze-path);
   --color-maze-trail: var(--maze-trail);
   --color-choice-3: var(--choice-3);
   --color-card: var(--card);
@@ -97,16 +96,115 @@
   --color-cream: var(--cream);
   --color-navy: var(--navy);
   --color-steel: var(--steel);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-geist-mono);
   --font-mono: var(--font-geist-mono);
+  /* Pixel look: square corners, thick borders, hard shadows */
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+  --radius-xl: 0;
+  --radius-2xl: 0;
+  --default-border-width: 2px;
+  --shadow: 2px 2px 0 rgb(0 48 73 / 0.35);
+  --shadow-lg: 4px 4px 0 rgb(0 48 73 / 0.35);
 }
 
+/* PixelSky adds clouds and stars on top of the plain background. */
 body {
-  /* Fixed and not repeated: a repeating glow made a visible line further down the page. */
-  background:
-    radial-gradient(ellipse 80% 50% at 50% -10%, rgb(0 48 73 / 0.08), transparent) fixed no-repeat,
-    var(--background);
+  background: var(--background);
   color: var(--foreground);
+}
+
+@layer base {
+  h1, h2, h3, button {
+    font-family: var(--font-jersey), monospace;
+    font-size-adjust: 0.53;
+    font-synthesis: none;
+  }
+}
+
+/* An outline with the corner pixels missing, made of four shifted shadows. */
+@utility pixel-frame {
+  box-shadow:
+    0 -4px 0 var(--frame), 0 4px 0 var(--frame), -4px 0 0 var(--frame), 4px 0 0 var(--frame),
+    inset 0 4px 0 rgb(255 255 255 / 0.55), inset 0 -4px 0 rgb(0 48 73 / 0.12);
+}
+
+/* Raised buttons that sink when pressed. The margin makes room for the outline. */
+@utility pixel-button {
+  margin-inline: 4px;
+  box-shadow:
+    0 -4px 0 var(--accent), 0 4px 0 var(--accent), -4px 0 0 var(--accent), 4px 0 0 var(--accent),
+    inset 0 -4px 0 var(--steel);
+  &:active:enabled {
+    transform: translateY(2px);
+    box-shadow: 0 -4px 0 var(--accent), 0 4px 0 var(--accent), -4px 0 0 var(--accent), 4px 0 0 var(--accent);
+  }
+}
+@utility pixel-button-ghost {
+  margin-inline: 4px;
+  box-shadow:
+    0 -4px 0 var(--line), 0 4px 0 var(--line), -4px 0 0 var(--line), 4px 0 0 var(--line),
+    inset 0 -4px 0 rgb(0 48 73 / 0.1);
+  &:active:enabled {
+    transform: translateY(2px);
+  }
+}
+
+@utility pixel-title {
+  text-shadow: 4px 4px 0 var(--steel);
+}
+
+/* The pixel font is small for its size and has one weight: scale it up to match
+   the body text, and never fake a bold (it blurs the pixels). */
+@utility font-pixel {
+  font-family: var(--font-jersey), monospace;
+  font-size-adjust: 0.53;
+  font-synthesis: none;
+}
+
+@utility pixelated {
+  image-rendering: pixelated;
+}
+
+/* A circle drawn in steps */
+@utility pixel-dot {
+  clip-path: polygon(
+    30% 0, 70% 0, 70% 10%, 90% 10%, 90% 30%, 100% 30%, 100% 70%, 90% 70%, 90% 90%, 70% 90%,
+    70% 100%, 30% 100%, 30% 90%, 10% 90%, 10% 70%, 0 70%, 0 30%, 10% 30%, 10% 10%, 30% 10%
+  );
+}
+
+/* The bottom maze's tiles: 7x7 art pixels each, 4 screen pixels per art pixel.
+   Brick walls (steel blue; dark navy at night), and roads in the page
+   background colour with a few specks. */
+.maze-brick {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7' shape-rendering='crispEdges'%3E%3Crect x='0' y='0' width='7' height='7' fill='%23669bbc'/%3E%3Crect x='0' y='0' width='7' height='1' fill='%238fb3cb'/%3E%3Crect x='0' y='3' width='7' height='1' fill='%233f7396'/%3E%3Crect x='3' y='0' width='1' height='3' fill='%233f7396'/%3E%3Crect x='0' y='4' width='7' height='1' fill='%238fb3cb'/%3E%3Crect x='0' y='6' width='7' height='1' fill='%233f7396'/%3E%3Crect x='6' y='4' width='1' height='3' fill='%233f7396'/%3E%3C/svg%3E");
+}
+:root[data-theme="dark"] .maze-brick {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7' shape-rendering='crispEdges'%3E%3Crect x='0' y='0' width='7' height='7' fill='%23123f5a'/%3E%3Crect x='0' y='0' width='7' height='1' fill='%231d5573'/%3E%3Crect x='0' y='3' width='7' height='1' fill='%230a2c42'/%3E%3Crect x='3' y='0' width='1' height='3' fill='%230a2c42'/%3E%3Crect x='0' y='4' width='7' height='1' fill='%231d5573'/%3E%3Crect x='0' y='6' width='7' height='1' fill='%230a2c42'/%3E%3Crect x='6' y='4' width='1' height='3' fill='%230a2c42'/%3E%3C/svg%3E");
+}
+.maze-road {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7' shape-rendering='crispEdges'%3E%3Crect x='1' y='2' width='1' height='1' fill='rgb(0%2048%2073%20/%200.12)'/%3E%3Crect x='5' y='4' width='1' height='1' fill='rgb(0%2048%2073%20/%200.12)'/%3E%3C/svg%3E"), var(--background);
+}
+:root[data-theme="dark"] .maze-road {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7' shape-rendering='crispEdges'%3E%3Crect x='1' y='2' width='1' height='1' fill='%2312405b'/%3E%3Crect x='5' y='4' width='1' height='1' fill='%2312405b'/%3E%3C/svg%3E"), var(--background);
+}
+/* Brighter dots, so they show up on the dark roads */
+:root[data-theme="dark"] .maze-road svg {
+  filter: brightness(1.35);
+}
+
+.pixel-cloud {
+  animation: drift linear infinite;
+}
+@keyframes drift {
+  from { transform: translateX(-200px); }
+  to { transform: translateX(calc(100vw + 200px)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Negative delays still apply, so paused clouds stay spread out. */
+  .pixel-cloud { animation-play-state: paused; }
 }
 
 /* A refused move in the Escape Maze */
