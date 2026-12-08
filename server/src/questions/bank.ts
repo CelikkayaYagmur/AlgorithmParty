@@ -1,4 +1,5 @@
 import { CODE_BANK } from "./codeBank.js";
+import { REVERSE_BANK } from "./reverseBank.js";
 import { GAME_BANK } from "./gameBank.js";
 import type { QuestionDef } from "./types.js";
 
@@ -394,4 +395,5 @@ export const QUESTION_BANK: QuestionDef[] = [
 
   // ---- Classic Race (code) ----
   ...CODE_BANK,
+  ...REVERSE_BANK,
 ];

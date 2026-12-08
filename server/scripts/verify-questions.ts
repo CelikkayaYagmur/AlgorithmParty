@@ -2,11 +2,12 @@
 // real sandbox. Needs Docker and the sandbox image: npm run sandbox:build
 import { LANGUAGES } from "../../shared/types.js";
 import { CODE_BANK } from "../src/questions/codeBank.js";
+import { REVERSE_BANK } from "../src/questions/reverseBank.js";
 import { CODE_TIME_LIMIT_MS } from "../src/questions/modules/classicRace.js";
 import { runInSandbox } from "../src/judge/sandbox.js";
 
 let failures = 0;
-for (const q of CODE_BANK) {
+for (const q of [...CODE_BANK, ...REVERSE_BANK]) {
   for (const language of LANGUAGES) {
     const variant = q.variants[language]!;
     const tests = q.tests!;

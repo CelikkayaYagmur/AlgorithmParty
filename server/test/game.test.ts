@@ -13,7 +13,7 @@ import { MAZE_BONUS, robotMaze } from "../src/questions/modules/robotMaze.js";
 import { SWAP_BONUS, applySwaps, inversions, swapSort } from "../src/questions/modules/swapSort.js";
 import type { QuestionDef, RoundQuestion } from "../src/questions/types.js";
 import { RoomManager, type RoomManagerOptions } from "../src/rooms.js";
-import { DIFFICULTIES, LANGUAGES, MODES } from "../../shared/types.js";
+import { DIFFICULTIES, LANGUAGES, MODES, isCodeMode } from "../../shared/types.js";
 
 const TIMING = { countdownMs: 3_000, revealMs: 5_000 };
 const ROUND_MS = 10_000;
@@ -148,7 +148,7 @@ describe("question bank", () => {
           assert.equal(new Set(v.options).size, 4, `${q.id}/${lang} has 4 distinct options`);
           assert.ok(v.options!.includes(v.answer), `${q.id}/${lang} options include the answer`);
         }
-      } else if (q.mode === "classic_race") {
+      } else if (isCodeMode(q.mode)) {
         for (const lang of LANGUAGES) {
           const v = q.variants[lang];
           assert.ok(v?.code && v.answer, `${q.id} has a ${lang} starter and reference solution`);
@@ -414,6 +414,27 @@ describe("classic race (code rounds)", () => {
     assert.deepEqual(recap.winningCode, { playerId: host.playerId, code: "attempt two" });
     assert.equal(recap.correctAnswer, byId(id).variants.cpp!.answer);
     assert.deepEqual(recap.results.map((r) => r.answer), ["solved (2 tries)", "solved (1 try)"]);
+  });
+
+  test("reverse engineering: plays like a code round and never shows the rule during it", () => {
+    const { rooms, host, game, clock } = codeSetup();
+    ok(rooms.updateSettings(host.playerId, { modes: ["reverse_engineering"] }));
+    ok(rooms.startGame(host.playerId));
+    clock.advance(TIMING.countdownMs);
+    const q = game().question!;
+    assert.equal(q.mode, "reverse_engineering");
+    const def = byId(q.id);
+    const seen = JSON.stringify(game());
+    assert.ok(!seen.includes(JSON.stringify(def.explanation).slice(1, -1)), "rule stays secret");
+    assert.ok(!seen.includes(JSON.stringify(def.variants.cpp!.answer).slice(1, -1)), "solution stays secret");
+    const input = q.input as Extract<typeof q.input, { kind: "code" }>;
+    assert.ok(input.examples.length >= 6, "enough examples to work out the rule");
+
+    const a = ok(rooms.submitCode(host.playerId, 1, "my guess"));
+    assert.equal(a.request.tests.length, def.tests!.length);
+    assert.ok(rooms.applyJudgement(host.playerId, 1, a.attempt, PASS)!.points > 0);
+    finish(game, clock);
+    assert.equal(game().recap![0]!.explanation, def.explanation);
   });
 
   test("a result that arrives after time's up still counts if submitted in time", () => {

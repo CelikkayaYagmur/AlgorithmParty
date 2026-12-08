@@ -16,7 +16,7 @@ export const NO_CODE_MODES = [
   "logic_puzzle",
 ] as const;
 /** Rounds where players write code that runs against test cases. */
-export const CODE_MODES = ["classic_race"] as const;
+export const CODE_MODES = ["classic_race", "reverse_engineering"] as const;
 export const MODES = [...NO_CODE_MODES, ...CODE_MODES] as const;
 export type Mode = (typeof MODES)[number];
 export type CodeMode = (typeof CODE_MODES)[number];

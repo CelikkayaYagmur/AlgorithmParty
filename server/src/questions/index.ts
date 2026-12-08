@@ -5,6 +5,7 @@ import { classicRace } from "./modules/classicRace.js";
 import { logicPuzzle } from "./modules/logicPuzzle.js";
 import { numericPuzzle } from "./modules/numeric.js";
 import { outputPrediction } from "./modules/outputPrediction.js";
+import { reverseEngineering } from "./modules/reverseEngineering.js";
 import { robotMaze } from "./modules/robotMaze.js";
 import { swapSort } from "./modules/swapSort.js";
 import { shuffle } from "./shuffle.js";
@@ -21,6 +22,7 @@ const MODULES: Partial<Record<Mode, ModeModule>> = {
   robot_maze: robotMaze,
   swap_sort: swapSort,
   logic_puzzle: logicPuzzle,
+  reverse_engineering: reverseEngineering,
 };
 
 export function getModule(mode: Mode): ModeModule {

@@ -28,6 +28,7 @@ export const MODE_LABELS: Record<Mode, { name: string; hint: string }> = {
   swap_sort: { name: "Swap Sort", hint: "Sort cards in the fewest swaps" },
   logic_puzzle: { name: "Logic Puzzle", hint: "Classic riddles" },
   classic_race: { name: "Classic Race", hint: "Write code: first correct program wins" },
+  reverse_engineering: { name: "Reverse Engineering", hint: "Write code: crack the secret rule from examples" },
 };
 
 const ROUND_TIMES = [30, 60, 90, 120, 180, 300].filter(

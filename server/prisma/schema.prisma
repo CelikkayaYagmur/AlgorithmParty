@@ -19,6 +19,7 @@ enum Mode {
   robot_maze
   swap_sort
   logic_puzzle
+  reverse_engineering
 }
 
 enum Difficulty {

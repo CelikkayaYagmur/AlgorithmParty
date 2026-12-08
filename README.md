@@ -59,7 +59,7 @@ Find your IP (`ipconfig getifaddr en0` on macOS) and have everyone open `http://
 
 ## Questions
 
-Each question type is a module: `server/src/questions/modules/` validates and scores answers, and `client/src/modes/` renders the answer input (code rounds use `client/src/components/game/CodeRound.tsx`). The starting set lives in `server/src/questions/bank.ts`, `gameBank.ts` and `codeBank.ts`: 63 questions across Number Puzzle, Output Prediction (Python and C++), Algorithm Trace, Robot Maze, Swap Sort, Logic Puzzle and Classic Race. Every answer was verified by running code; `npm run verify:questions` re-checks every Classic Race reference solution in the real sandbox. Edit the files and run `npm run db:seed` to update the database; re-seeding updates questions in place.
+Each question type is a module: `server/src/questions/modules/` validates and scores answers, and `client/src/modes/` renders the answer input (code rounds use `client/src/components/game/CodeRound.tsx`). The starting set lives in `server/src/questions/bank.ts`, `gameBank.ts`, `codeBank.ts` and `reverseBank.ts`: 77 questions across Number Puzzle, Output Prediction (Python and C++), Algorithm Trace, Robot Maze, Swap Sort, Logic Puzzle, Classic Race and Reverse Engineering. Every answer was verified by running code; `npm run verify:questions` re-checks every code-round reference solution in the real sandbox. Edit the files and run `npm run db:seed` to update the database; re-seeding updates questions in place.
 
 ## Checks
 
