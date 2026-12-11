@@ -59,10 +59,6 @@ export default function Home() {
           Party
         </h1>
         <p className="font-pixel text-xl text-balance sm:text-2xl">Algorithm puzzles, party style.</p>
-        <p className="max-w-lg text-sm text-muted text-balance">
-          Short rounds, quick “aha!” moments, and a live leaderboard. No coding
-          required to play.
-        </p>
       </header>
 
       {/* The first thing players see: rooms they can jump into right now. */}
