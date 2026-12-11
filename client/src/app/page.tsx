@@ -8,6 +8,7 @@ import {
   type RoomSettings,
 } from "@shared/types";
 import { PublicRooms } from "@/components/PublicRooms";
+import { ServerWaking } from "@/components/ServerWaking";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { SettingsForm } from "@/components/SettingsForm";
 import { Button, Card, ErrorText, TextInput } from "@/components/ui";
@@ -16,7 +17,7 @@ import { saveNickname, useNickname } from "@/lib/nickname";
 
 export default function Home() {
   const router = useRouter();
-  const { createRoom } = useRoom();
+  const { createRoom, connected } = useRoom();
   const [nickname, setNickname] = useNickname();
   const [settings, setSettings] = useState<RoomSettings>(DEFAULT_SETTINGS);
   const [joinCode, setJoinCode] = useState("");
@@ -61,6 +62,8 @@ export default function Home() {
         <p className="font-pixel text-xl text-balance sm:text-2xl">Algorithm puzzles, party style.</p>
       </header>
 
+      <ServerWaking />
+
       {/* The first thing players see: rooms they can jump into right now. */}
       <PublicRooms onCreatePublic={startPublicRoom} />
 
@@ -87,7 +90,7 @@ export default function Home() {
             />
             <ErrorText>{error}</ErrorText>
             <Button type="submit" disabled={busy || !nickname.trim()}>
-              {busy ? "Creating…" : "Create room"}
+              {busy ? (connected ? "Creating…" : "Waiting for the server…") : "Create room"}
             </Button>
           </form>
         </Card>

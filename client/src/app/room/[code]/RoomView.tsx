@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { NICKNAME_MAX_LENGTH, type RoomState } from "@shared/types";
 import { Game } from "@/components/game/Game";
+import { ServerWaking } from "@/components/ServerWaking";
 import { SettingsForm } from "@/components/SettingsForm";
 import { Button, Card, ErrorText, TextInput } from "@/components/ui";
 import { useRoom } from "@/lib/room-context";
@@ -48,7 +49,7 @@ export function RoomView() {
 }
 
 function JoinForm({ code }: { code: string }) {
-  const { joinRoom } = useRoom();
+  const { joinRoom, connected } = useRoom();
   const [nickname, setNickname] = useNickname();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -85,9 +86,10 @@ function JoinForm({ code }: { code: string }) {
             required
           />
         </label>
+        <ServerWaking />
         <ErrorText>{error}</ErrorText>
         <Button type="submit" disabled={busy || !nickname.trim()}>
-          {busy ? "Joining…" : "Join game"}
+          {busy ? (connected ? "Joining…" : "Waiting for the server…") : "Join game"}
         </Button>
       </form>
     </Card>

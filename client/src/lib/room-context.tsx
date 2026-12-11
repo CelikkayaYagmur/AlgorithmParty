@@ -23,13 +23,36 @@ import { getSocket } from "./socket";
 import { readSession, subscribeSession, writeSession } from "./session";
 
 const ACK_TIMEOUT_MS = 5000;
-const UNREACHABLE = "Can't reach the game server. Is it running?";
+// The free host puts the game server to sleep when nobody is playing; waking it
+// takes up to about a minute. Creating or joining waits this long for it.
+const WAKE_TIMEOUT_MS = 90_000;
+// Not connected for this long: tell the player the server is waking up.
+const WAKING_AFTER_MS = 3000;
+const UNREACHABLE = "Can't reach the game server. Try again in a moment.";
+
+/** Resolves true once the socket is connected, false if that takes longer than `ms`. */
+function waitForConnection(ms: number): Promise<boolean> {
+  const socket = getSocket();
+  if (socket.connected) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const done = (ok: boolean) => {
+      clearTimeout(timer);
+      socket.off("connect", onConnect);
+      resolve(ok);
+    };
+    const onConnect = () => done(true);
+    const timer = setTimeout(() => done(false), ms);
+    socket.on("connect", onConnect);
+  });
+}
 
 interface RoomContextValue {
   room: RoomState | null;
   session: Session | null;
   myId: string | undefined;
   connected: boolean;
+  /** Not connected for a few seconds: the server is probably waking up. */
+  waking: boolean;
   /** Whether this server can judge code (false until it says so). */
   codeRounds: boolean;
   /** This tab has a saved seat it is trying to take back (after a refresh or dropped connection). */
@@ -63,6 +86,7 @@ export function RoomProvider({ children }: { children: React.ReactNode }) {
     setRoomState(state);
   }, []);
   const [connected, setConnected] = useState(false);
+  const [slow, setSlow] = useState(false);
   const [replaced, setReplaced] = useState(false);
   const [codeResult, setCodeResult] = useState<JudgeFeedback | null>(null);
   const [codeRounds, setCodeRounds] = useState(false);
@@ -82,6 +106,7 @@ export function RoomProvider({ children }: { children: React.ReactNode }) {
     // Runs on the first connection and after every automatic reconnect.
     const onConnect = async () => {
       setConnected(true);
+      setSlow(false);
       const saved = readSession();
       if (!saved) return;
       try {
@@ -123,6 +148,12 @@ export function RoomProvider({ children }: { children: React.ReactNode }) {
     };
   }, [enter, setRoom]);
 
+  useEffect(() => {
+    if (connected) return;
+    const timer = setTimeout(() => setSlow(true), WAKING_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [connected]);
+
   const value = useMemo<RoomContextValue>(() => {
     const s = () => getSocket().timeout(ACK_TIMEOUT_MS);
     const safely = async <T,>(send: () => Promise<Result<T>>): Promise<Result<T>> => {
@@ -143,15 +174,18 @@ export function RoomProvider({ children }: { children: React.ReactNode }) {
       session,
       myId: session?.playerId,
       connected,
+      waking: !connected && slow,
       codeRounds,
       restoring: session !== null && room?.code !== session.code,
       replaced,
       createRoom: async (nickname, settings) => {
         leaveCurrent();
+        if (!(await waitForConnection(WAKE_TIMEOUT_MS))) return { ok: false, error: UNREACHABLE };
         return enter(await safely(() => s().emitWithAck("room:create", { nickname, settings })));
       },
       joinRoom: async (code, nickname) => {
         leaveCurrent();
+        if (!(await waitForConnection(WAKE_TIMEOUT_MS))) return { ok: false, error: UNREACHABLE };
         return enter(await safely(() => s().emitWithAck("room:join", { code, nickname })));
       },
       updateSettings: (patch) => safely(() => s().emitWithAck("room:updateSettings", patch)),
@@ -167,7 +201,7 @@ export function RoomProvider({ children }: { children: React.ReactNode }) {
         getSocket().connect();
       },
     };
-  }, [room, session, connected, codeRounds, replaced, clockOffset, codeResult, enter, setRoom]);
+  }, [room, session, connected, slow, codeRounds, replaced, clockOffset, codeResult, enter, setRoom]);
 
   return <RoomContext.Provider value={value}>{children}</RoomContext.Provider>;
 }

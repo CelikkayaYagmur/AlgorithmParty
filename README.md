@@ -53,7 +53,7 @@ The website runs on Vercel and the game server on Render's free plan. There's no
 2. **Vercel** (website): Add New → Project → pick this repo, set Root Directory to `client`, and add the environment variable `NEXT_PUBLIC_SERVER_URL` = the Render address. Deploy.
 3. Back on Render, set `CLIENT_ORIGIN` to the Vercel address (`https://….vercel.app`, no trailing slash). Render restarts the server.
 
-Pushing to `main` redeploys both. On the free plan the server sleeps after 15 minutes with nobody connected; the next visitor waits about 50 seconds while it wakes, and rooms don't survive a restart.
+Pushing to `main` redeploys both. On the free plan the server sleeps after 15 minutes with nobody connected; the next visitor waits about 50 seconds while it wakes (the site says so, and Create/Join wait for it), and rooms don't survive a restart.
 
 ## Configuration
 
