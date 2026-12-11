@@ -270,7 +270,14 @@ export interface ClientToServerEvents {
   "game:backToLobby": (ack: (res: Result<RoomState>) => void) => void;
 }
 
+/** What this server offers; sent once on every connection. */
+export interface ServerInfo {
+  /** False when no judge is running: Classic Race and Reverse Engineering are hidden. */
+  codeRounds: boolean;
+}
+
 export interface ServerToClientEvents {
+  "server:info": (info: ServerInfo) => void;
   "room:state": (state: RoomState) => void;
   /** The public room list changed (sent to sockets that called "rooms:watch"). */
   "rooms:public": (rooms: PublicRoom[]) => void;

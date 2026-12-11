@@ -1,0 +1,23 @@
+# Render Blueprint for the game server (no-code modes only for now).
+# Render dashboard → New → Blueprint → pick this repo. No database or Redis:
+# the server uses the built-in question bank and switches code rounds off.
+services:
+  - type: web
+    name: algorithmparty-server
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: cd server && npm ci
+    startCommand: cd server && npm start
+    healthCheckPath: /healthz
+    # Only redeploy when the server or the shared types change.
+    buildFilter:
+      paths:
+        - server/**
+        - shared/**
+    envVars:
+      - key: NODE_VERSION
+        value: "26"
+      # The website's address, e.g. https://algorithmparty.vercel.app (set after Vercel is up).
+      - key: CLIENT_ORIGIN
+        sync: false

@@ -47,7 +47,11 @@ export function createGameServer({
   questions,
   judge,
 }: GameServerOptions) {
-  const httpServer = createServer();
+  // Plain HTTP is only a health check for the host; everything else is Socket.IO.
+  const httpServer = createServer((req, res) => {
+    const healthy = req.url === "/healthz";
+    res.writeHead(healthy ? 200 : 404, { "content-type": "text/plain" }).end(healthy ? "ok" : "not found");
+  });
   const io: GameServer = new Server(httpServer, { cors: { origin: clientOrigin } });
   const rooms = new RoomManager({
     ...(timing && { timing }),
@@ -120,6 +124,8 @@ export function createGameServer({
   }
 
   io.on("connection", (socket: GameSocket) => {
+    socket.emit("server:info", { codeRounds: judge !== undefined });
+
     socket.on("room:create", (payload, cb) => {
       const res = socket.data.playerId
         ? ALREADY_SEATED

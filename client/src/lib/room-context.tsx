@@ -16,6 +16,7 @@ import type {
   Result,
   RoomSettings,
   RoomState,
+  ServerInfo,
   Session,
 } from "@shared/types";
 import { getSocket } from "./socket";
@@ -29,6 +30,8 @@ interface RoomContextValue {
   session: Session | null;
   myId: string | undefined;
   connected: boolean;
+  /** Whether this server can judge code (false until it says so). */
+  codeRounds: boolean;
   /** This tab has a saved seat it is trying to take back (after a refresh or dropped connection). */
   restoring: boolean;
   /** The same seat was opened in another tab, which took over. */
@@ -62,6 +65,7 @@ export function RoomProvider({ children }: { children: React.ReactNode }) {
   const [connected, setConnected] = useState(false);
   const [replaced, setReplaced] = useState(false);
   const [codeResult, setCodeResult] = useState<JudgeFeedback | null>(null);
+  const [codeRounds, setCodeRounds] = useState(false);
   const session = useSyncExternalStore(subscribeSession, readSession, () => null);
 
   const enter = useCallback((res: Result<JoinedRoom>) => {
@@ -100,6 +104,9 @@ export function RoomProvider({ children }: { children: React.ReactNode }) {
       setReplaced(true);
     };
 
+    const onServerInfo = (info: ServerInfo) => setCodeRounds(info.codeRounds);
+
+    socket.on("server:info", onServerInfo);
     socket.on("connect", onConnect);
     socket.on("disconnect", onDisconnect);
     socket.on("room:state", setRoom);
@@ -107,6 +114,7 @@ export function RoomProvider({ children }: { children: React.ReactNode }) {
     socket.on("game:codeResult", setCodeResult);
     socket.connect();
     return () => {
+      socket.off("server:info", onServerInfo);
       socket.off("connect", onConnect);
       socket.off("disconnect", onDisconnect);
       socket.off("room:state", setRoom);
@@ -135,6 +143,7 @@ export function RoomProvider({ children }: { children: React.ReactNode }) {
       session,
       myId: session?.playerId,
       connected,
+      codeRounds,
       restoring: session !== null && room?.code !== session.code,
       replaced,
       createRoom: async (nickname, settings) => {
@@ -158,7 +167,7 @@ export function RoomProvider({ children }: { children: React.ReactNode }) {
         getSocket().connect();
       },
     };
-  }, [room, session, connected, replaced, clockOffset, codeResult, enter, setRoom]);
+  }, [room, session, connected, codeRounds, replaced, clockOffset, codeResult, enter, setRoom]);
 
   return <RoomContext.Provider value={value}>{children}</RoomContext.Provider>;
 }

@@ -45,6 +45,16 @@ cd client && npm run build && npx next start -H 0.0.0.0
 
 Find your IP (`ipconfig getifaddr en0` on macOS) and have everyone open `http://<your-ip>:3000`. The client reaches the game server on port 4000 of the same host. If macOS asks whether Node may accept incoming connections, allow it.
 
+## Deployment (no-code modes)
+
+The website runs on Vercel and the game server on Render's free plan. There's no database and no Redis: the server uses the built-in question bank, and code rounds are switched off (the lobby hides them).
+
+1. **Render** (game server): New → Blueprint → pick this repo. It reads `render.yaml`. Leave `CLIENT_ORIGIN` empty for now. When it's live, note its address (`https://….onrender.com`); `/healthz` answers `ok`.
+2. **Vercel** (website): Add New → Project → pick this repo, set Root Directory to `client`, and add the environment variable `NEXT_PUBLIC_SERVER_URL` = the Render address. Deploy.
+3. Back on Render, set `CLIENT_ORIGIN` to the Vercel address (`https://….vercel.app`, no trailing slash). Render restarts the server.
+
+Pushing to `main` redeploys both. On the free plan the server sleeps after 15 minutes with nobody connected; the next visitor waits about 50 seconds while it wakes, and rooms don't survive a restart.
+
 ## Configuration
 
 | Variable | Where | Default |

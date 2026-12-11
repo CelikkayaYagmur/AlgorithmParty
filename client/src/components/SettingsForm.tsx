@@ -6,12 +6,14 @@ import {
   VISIBILITIES,
   MODES,
   SETTINGS_LIMITS,
+  isCodeMode,
   type Difficulty,
   type Language,
   type Mode,
   type RoomSettings,
   type Visibility,
 } from "@shared/types";
+import { useRoom } from "@/lib/room-context";
 
 export const LANGUAGE_LABELS: Record<Language, string> = { python: "Python", cpp: "C++" };
 export const VISIBILITY_LABELS: Record<Visibility, string> = { private: "Private", public: "Public" };
@@ -47,6 +49,10 @@ interface Props {
 /** Editable when onChange is given, read-only otherwise. */
 export function SettingsForm({ value, onChange }: Props) {
   const readOnly = !onChange;
+  // Code modes only show up when this server has a judge running.
+  const { codeRounds } = useRoom();
+  const modes = MODES.filter((m) => codeRounds || !isCodeMode(m));
+  const checkedCount = value.modes.filter((m) => modes.includes(m)).length;
 
   return (
     <div className="flex flex-col gap-5">
@@ -103,9 +109,9 @@ export function SettingsForm({ value, onChange }: Props) {
 
       <Field label="Modes">
         <div className="flex flex-col gap-2">
-          {MODES.map((mode) => {
+          {modes.map((mode) => {
             const checked = value.modes.includes(mode);
-            const isLastChecked = checked && value.modes.length === 1;
+            const isLastChecked = checked && checkedCount === 1;
             return (
               <label
                 key={mode}
