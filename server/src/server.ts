@@ -52,7 +52,18 @@ export function createGameServer({
     const healthy = req.url === "/healthz";
     res.writeHead(healthy ? 200 : 404, { "content-type": "text/plain" }).end(healthy ? "ok" : "not found");
   });
-  const io: GameServer = new Server(httpServer, { cors: { origin: clientOrigin } });
+  // CORS headers only bind browsers on HTTP polling, and WebSocket connections
+  // skip CORS entirely, so check the Origin header of every connection too.
+  // No Origin header means it isn't a browser (tests, scripts): let it through.
+  const originAllowed = (origin: string | undefined) =>
+    origin === undefined ||
+    (clientOrigin instanceof RegExp
+      ? clientOrigin.test(origin)
+      : (Array.isArray(clientOrigin) ? clientOrigin : [clientOrigin]).includes(origin));
+  const io: GameServer = new Server(httpServer, {
+    cors: { origin: clientOrigin },
+    allowRequest: (req, cb) => cb(null, originAllowed(req.headers.origin)),
+  });
   const rooms = new RoomManager({
     ...(timing && { timing }),
     ...(roundMsOverride !== undefined && { roundMsOverride }),
