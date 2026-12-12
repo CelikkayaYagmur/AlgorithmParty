@@ -88,6 +88,8 @@ export default function Home() {
               value={settings}
               onChange={(patch) => setSettings((s) => ({ ...s, ...patch }))}
             />
+            {/* Repeated next to the button: the banner at the top is often scrolled away by now. */}
+            {busy && <ServerWaking />}
             <ErrorText>{error}</ErrorText>
             <Button type="submit" disabled={busy || !nickname.trim()}>
               {busy ? (connected ? "Creating…" : "Waiting for the server…") : "Create room"}
